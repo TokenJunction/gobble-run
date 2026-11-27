@@ -3,9 +3,13 @@
 // ratio down instead of letting the frame rate fall.
 
 const DPR_CAP = 1.5;
+const MIN_RATIO = 0.45;
 const TARGET_MS = 12;
 const SLIP_MS = 15.5;
-const STEPS = [1.5, 1.25, 1.05, 0.85, 0.7];
+
+// Fractions of the device ceiling, not absolute ratios: a 1x display has no headroom to give back
+// otherwise, and a dying GPU still needs somewhere to step down to.
+const SCALE_STEPS = [1, 0.85, 0.7, 0.55, 0.45];
 
 export function createPerfGovernor(renderer) {
   const device = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
@@ -17,11 +21,11 @@ export function createPerfGovernor(renderer) {
   let lastDropAt = -1e9;
   let elapsed = 0;
 
-  renderer.setPixelRatio(Math.min(ceiling, STEPS[step]));
-
   function ratio() {
-    return Math.min(ceiling, STEPS[step]);
+    return Math.max(MIN_RATIO, Math.min(DPR_CAP, ceiling * SCALE_STEPS[step]));
   }
+
+  renderer.setPixelRatio(ratio());
 
   /**
    * Feeds one frame's duration in. Resolution drops once the average is over budget for a stretch,
@@ -38,7 +42,7 @@ export function createPerfGovernor(renderer) {
     frames = 0;
     accum = 0;
 
-    if (averageMs > SLIP_MS && step < STEPS.length - 1 && elapsed - lastDropAt > 2) {
+    if (averageMs > SLIP_MS && step < SCALE_STEPS.length - 1 && elapsed - lastDropAt > 2) {
       step += 1;
       lastDropAt = elapsed;
       renderer.setPixelRatio(ratio());
@@ -55,6 +59,18 @@ export function createPerfGovernor(renderer) {
     update,
     ratio,
     ceiling,
+    get step() {
+      return step;
+    },
+    /**
+     * How often the shadow map is allowed to redraw: every frame at full quality, every second or
+     * third once the governor has stepped down, which is most of the cost at the bottom tiers.
+     */
+    get shadowEvery() {
+      if (step >= 4) return 3;
+      if (step >= 2) return 2;
+      return 1;
+    },
     get averageMs() {
       return averageMs;
     },

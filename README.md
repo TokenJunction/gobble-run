@@ -103,9 +103,10 @@ summary the judge reads.
 Perfect parries bank heat and build a style rank, D through S; coast and the rank decays. A full heat
 gauge starts six seconds of Overdrive — 1.3× speed, double points, and a scanline across the frame.
 
-Performance notes: the scene holds around 40 draw calls and under 10k triangles, hazards and props
-are instanced pools, the frame loop allocates nothing, and `perfGovernor.js` drops resolution before
-it drops frames.
+Performance notes: the scene holds 45–55 draw calls and around 11k triangles, hazards and props are
+instanced pools, and the frame loop allocates nothing. `perfGovernor.js` scales the pixel ratio from
+the device ceiling down to 0.45×, redraws the one 1024 shadow map every second or third frame once it
+has stepped down, and `compileAsync` warms every shader on the countertop before a run can start.
 
 ## Licence
 

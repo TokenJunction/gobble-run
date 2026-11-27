@@ -107,6 +107,7 @@ let camMode = 0;
 // The title-to-chase swoop: one dolly, no cut.
 let swoopT = 1;
 let overClock = 0;
+let frameIndex = 0;
 const swoopFrom = new THREE.Vector3();
 const swoopLook = new THREE.Vector3();
 const chaseLook = new THREE.Vector3();
@@ -335,13 +336,12 @@ function takeHit() {
 }
 
 /** Where the reticle points, in world space, kept up-range so a deflection leaves Kip. */
+const aimScratch = new THREE.Vector3();
+
 function aimDirection() {
-  const dir = new THREE.Vector3(pointerNdc.x, pointerNdc.y, 0.5)
-    .unproject(camera)
-    .sub(camera.position)
-    .normalize();
-  dir.z = Math.min(-0.2, dir.z);
-  return dir.normalize();
+  aimScratch.set(pointerNdc.x, pointerNdc.y, 0.5).unproject(camera).sub(camera.position).normalize();
+  aimScratch.z = Math.min(-0.2, aimScratch.z);
+  return aimScratch.normalize();
 }
 
 /** The blade closest to the reticle, inside the parry's real reach. */
@@ -710,6 +710,12 @@ function frame(now) {
   last = now;
   governor.update(raw);
 
+  // Once the governor has stepped down, the shadow map redraws every second or third frame.
+  const shadowEvery = governor.shadowEvery;
+  renderer.shadowMap.autoUpdate = shadowEvery === 1;
+  if (shadowEvery > 1 && frameIndex % shadowEvery === 0) renderer.shadowMap.needsUpdate = true;
+  frameIndex += 1;
+
   if (swoopT < 1) swoopT = Math.min(1, swoopT + raw / 0.62);
 
   if (world.screen === 'play') {
@@ -980,6 +986,11 @@ async function boot() {
       hud.error('The staged run failed: ' + ((error && error.message) || error));
     }
     return;
+  }
+
+  // Warm every shader on the countertop, so the first parry or burst never stalls a frame.
+  if (typeof renderer.compileAsync === 'function') {
+    renderer.compileAsync(scene, camera).catch(() => {});
   }
 
   hud.ready();
