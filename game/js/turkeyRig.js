@@ -180,8 +180,12 @@ export function createTurkey(atlas) {
       flash.material.opacity = 0;
     }
 
+    // The eyes are the whole face: they go wide when a blade is close or the chef is on him, and
+    // bulge for a moment on a gobble.
+    const eyeScale = 1 + (state.panic ?? 0) * 0.3 + (state.gobble ? 0.35 : 0);
     eyes.forEach((eye) => {
       eye.position.x = Math.sign(eye.position.x) * 0.11;
+      eye.scale.setScalar(eyeScale);
     });
   }
 

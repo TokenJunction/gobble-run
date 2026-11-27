@@ -28,6 +28,7 @@ export function createHud(document) {
     overKicker: document.getElementById('over-kicker'),
     overTitle: document.getElementById('over-title'),
     overLine: document.getElementById('over-line'),
+    overArchetype: document.getElementById('over-archetype'),
     overDistance: document.getElementById('over-distance'),
     overParries: document.getElementById('over-parries'),
     overGobbles: document.getElementById('over-gobbles'),
@@ -117,7 +118,8 @@ export function createHud(document) {
     set(el.titleMode, 'mode', modeLabel);
   }
 
-  function report(state, win, best) {
+  function report(state, win, best, archetype = '') {
+    if (el.overArchetype) el.overArchetype.textContent = archetype;
     el.overKicker.textContent = win ? 'The trees, and the portal beyond' : 'The oven wins';
     el.overTitle.textContent = win ? 'Escaped!' : 'Roasted';
     el.overLine.textContent = win

@@ -892,3 +892,12 @@ body.touch .controls {
     animation-duration: 0.9s;
   }
 }
+
+/* The report stamps what kind of run it was. */
+.archetype {
+  margin: 0.5rem 0 0;
+  font-size: 0.72rem;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: var(--gold);
+}

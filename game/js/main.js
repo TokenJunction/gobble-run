@@ -337,8 +337,18 @@ function gobble() {
   world.gobbles += 1;
   world.score += SCORE.gobble;
   world.gap = Math.min(14, world.gap + CHASE.gobbleGap);
+  world.gobbleFlash = 0.3;
   audio.gobble();
-  hud.callout(`WAR GOBBLE +${SCORE.gobble}`, 'gold');
+
+  // Taunting within a breath of a dodge pays more than taunting into the wind.
+  if (world.time - (world.lastDodge ?? -99) < 1.5) {
+    world.score += 150;
+    world.gap = Math.min(14, world.gap + 0.4);
+    hud.callout('CHEEKY +150', 'gold');
+    feel.punch(0.02, 0.1);
+  } else {
+    hud.callout(`WAR GOBBLE +${SCORE.gobble}`, 'gold');
+  }
   if (particles) particles.burst(world.x, world.y + 1.1, 0, 14, 3.2, 3.4);
 }
 
@@ -346,6 +356,20 @@ function changeLane(direction) {
   const next = Math.max(0, Math.min(2, world.lane + direction));
   if (next === world.lane) return;
   world.lane = next;
+}
+
+/** How frightened Kip should look, from whatever is actually near him. */
+function dangerLevel() {
+  let nearest = 99;
+  for (const knife of physics.knives) {
+    if (!knife.alive || knife.parried) continue;
+    const t = knife.body.translation();
+    const away = Math.hypot(t.x - world.x, t.z);
+    if (away < nearest) nearest = away;
+  }
+  const fromBlade = Math.max(0, Math.min(1, (9 - nearest) / 7));
+  const fromChef = Math.max(0, Math.min(1, (5 - world.gap) / 4));
+  return Math.max(fromBlade, fromChef, combat.overdrive ? 0.55 : 0);
 }
 
 /** Where Kip should be looking: the nearest blade in front, or the chef when he is close. */
@@ -402,7 +426,9 @@ function aimBlade() {
     if (Math.hypot(t.x - world.x, t.z) > 6.2) continue;
     const projected = scratch.set(t.x, t.y, t.z).project(camera);
     const gap = Math.hypot(projected.x - pointerNdc.x, projected.y - pointerNdc.y);
-    if (gap < 0.62 * mods.parrySpread && gap < bestGap) {
+    // A quiet assist on the last life: 15% more reach, never announced.
+    const reach = 0.62 * mods.parrySpread * (world.lives <= 1 ? 1.15 : 1);
+    if (gap < reach && gap < bestGap) {
       bestGap = gap;
       best = knife;
     }
@@ -412,10 +438,11 @@ function aimBlade() {
 
 /** Any blade that has already reached Kip: the covered block, inside an open window. */
 function nearbyBlade(reach) {
+  const widened = reach * (world.lives <= 1 ? 1.15 : 1);
   for (const knife of physics.knives) {
     if (!knife.alive || knife.parried) continue;
     const t = knife.body.translation();
-    if (Math.hypot(t.x - world.x, t.z) < reach) return knife;
+    if (Math.hypot(t.x - world.x, t.z) < widened) return knife;
   }
   return null;
 }
@@ -437,6 +464,7 @@ function resolveDeflection(knife) {
   world.gap = Math.min(14, world.gap + (result.outcome === 'perfect' ? 0.9 : 0.5));
   world.score += Math.round(result.points * (1 + mods.scoreScale) * (combat.overdrive ? 2 : 1));
   world.parriedFlash = 1;
+  world.lastDodge = world.time;
   if (result.dashReset) world.dashCd = 0;
   if (mods.parryStun) world.gap = Math.min(14, world.gap + 1.1);
 
@@ -444,6 +472,7 @@ function resolveDeflection(knife) {
   audio.parry(world.combo);
   buzz(result.outcome === 'perfect' ? 18 : 10);
   hud.callout(result.outcome === 'perfect' ? 'PERFECT DEFLECTION' : 'DEFLECTED', 'cyan');
+  if (result.outcome === 'perfect') hud.status('WHO TAUGHT HIM TO PARRY?!');
   if (particles) {
     const at = knife.body.translation();
     particles.burst(at.x, at.y, at.z, result.outcome === 'perfect' ? 26 : 14, 5.5, 4.5);
@@ -472,6 +501,7 @@ function onHazard(kind) {
   if (kind === 'near') {
     world.near += 1;
     world.score += SCORE.nearMiss;
+    world.lastDodge = world.time;
     hud.callout(`CLOSE SHAVE +${SCORE.nearMiss}`, 'gold');
     return;
   }
@@ -505,6 +535,16 @@ function escapeWin() {
   portal.visible = false;
 }
 
+/** What kind of run this was, stamped on the report: the numbers read as a character. */
+function runArchetype(state, win) {
+  if (win) return 'The One That Got Away';
+  if (state.distance < 140) return 'Extra Crispy';
+  if (state.parries >= 8) return 'The Blade Dancer';
+  if (state.near >= 10) return 'Too Hot to Handle';
+  if (state.gobbles >= 5) return 'The Loud One';
+  return 'Hard to Baste';
+}
+
 function finishRun() {
   world.screen = 'over';
   overClock = 0;
@@ -518,7 +558,7 @@ function finishRun() {
   } catch {
     world.best = best;
   }
-  hud.report(world, world.escaped, world.best);
+  hud.report(world, world.escaped, world.best, runArchetype(world, world.escaped));
   hud.show('over');
   photoTag.style.opacity = '0';
 }
@@ -634,6 +674,7 @@ function playUpdate(dt) {
   if (world.dashT > 0) world.dashT -= dt;
   if (world.dashCd > 0) world.dashCd -= dt;
   if (world.invuln > 0) world.invuln -= dt;
+  if (world.gobbleFlash > 0) world.gobbleFlash -= dt;
 
   // Checked before the heat decays, or a full gauge is never quite full at the check.
   if (combat.heat >= 99.5 && !combat.overdrive) {
@@ -658,6 +699,8 @@ function playUpdate(dt) {
     parried: world.parriedFlash > 0,
     lean: Math.max(-1, Math.min(1, (RUN.lanes[world.lane] - world.x) * 0.8)),
     look: lookAtThreat(),
+    panic: dangerLevel(),
+    gobble: (world.gobbleFlash ?? 0) > 0,
   });
   world.parriedFlash = 0;
   if (particles) particles.update(dt);
@@ -695,6 +738,8 @@ function playUpdate(dt) {
       (25 + Math.random() * 6) * mods.knifeSpeed,
     );
     audio.whoosh();
+    world.throws = (world.throws ?? 0) + 1;
+    if (world.throws % 3 === 1) hud.status('GET BACK IN THE PAN!');
   }
 
   if (world.gap <= CHASE.caughtAt) {
