@@ -77,6 +77,21 @@ export function createAudio() {
   const base = 196; // G3
 
   return {
+    /** Browsers leave the graph running in a hidden tab; stop it rather than play to nobody. */
+    suspend() {
+      try {
+        if (ctx && ctx.state === 'running') void ctx.suspend();
+      } catch {
+        /* nothing to suspend yet */
+      }
+    },
+    resume() {
+      try {
+        if (ctx && ctx.state === 'suspended') void ctx.resume();
+      } catch {
+        /* a context that refuses to resume stays silent */
+      }
+    },
     get enabled() {
       return enabled;
     },

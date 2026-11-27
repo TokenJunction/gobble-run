@@ -205,6 +205,7 @@ const taken = [];
 const pointer = new THREE.Vector2(0, 0);
 const pointerNdc = new THREE.Vector2(0, 0);
 const scratch = new THREE.Vector3();
+const camBase = new THREE.Vector3();
 let clock = 0;
 let dyingTimer = 0;
 let replayT = 0;
@@ -625,15 +626,18 @@ function updateCamera(dt) {
     CAMERA.lookAhead,
   );
 
+  // The follow lerps a base position that the shake is added on top of, so a hit can never drag
+  // the framing off its resting point the way lerping from a shaken position would.
   if (swoopT < 1) {
     const eased = swoopT * swoopT * (3 - 2 * swoopT);
-    camera.position.lerpVectors(swoopFrom, target, eased);
+    camBase.lerpVectors(swoopFrom, target, eased);
     lookTmp.lerpVectors(swoopLook, chaseLook, eased);
-    camera.lookAt(lookTmp);
   } else {
-    camera.position.lerp(target, Math.min(1, dt * 5.5));
-    camera.lookAt(chaseLook);
+    camBase.lerp(target, Math.min(1, dt * 5.5));
+    lookTmp.copy(chaseLook);
   }
+  camera.position.copy(camBase);
+  camera.lookAt(lookTmp);
 
   const shake = prefersReducedMotion ? NO_SHAKE : feel.offset();
   camera.position.x += shake.x;
@@ -1052,7 +1056,11 @@ canvas.addEventListener('pointerup', (event) => {
 // frame: pause the run so it can be resumed, and let the browser restore the context.
 // The event is dispatched on the document, not the window.
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) return;
+  if (!document.hidden) {
+    audio.resume();
+    return;
+  }
+  audio.suspend();
   if (world.screen === 'play' || world.screen === 'draft') {
     world.screen = 'paused';
     hud.show('paused');
@@ -1313,4 +1321,4 @@ function stageShot(name) {
 
 boot();
 
-export { world, renderer, camera, combat, physics, kip };
+export { world, renderer, camera, combat, physics, kip, feel };
