@@ -108,6 +108,7 @@ let camMode = 0;
 let swoopT = 1;
 let overClock = 0;
 let frameIndex = 0;
+let BASE_FOV = 60;
 const swoopFrom = new THREE.Vector3();
 const swoopLook = new THREE.Vector3();
 const chaseLook = new THREE.Vector3();
@@ -347,6 +348,27 @@ function changeLane(direction) {
   world.lane = next;
 }
 
+/** Where Kip should be looking: the nearest blade in front, or the chef when he is close. */
+function lookAtThreat() {
+  let nearest = null;
+  let distance = 14;
+  for (const knife of physics.knives) {
+    if (!knife.alive || knife.parried) continue;
+    const t = knife.body.translation();
+    if (t.z > 2) continue;
+    const away = Math.hypot(t.x - world.x, t.z);
+    if (away < distance) {
+      distance = away;
+      nearest = t;
+    }
+  }
+  if (nearest) return Math.max(-0.4, Math.min(0.4, (nearest.x - world.x) * 0.32));
+  if (world.gap < 4) {
+    return Math.max(-0.4, Math.min(0.4, (chef.root.position.x - world.x) * 0.32));
+  }
+  return 0;
+}
+
 function takeHit() {
   if (world.invuln > 0 || world.screen !== 'play') return;
   world.lives -= 1;
@@ -536,11 +558,19 @@ function updateCamera(dt) {
 
   const view = CAMERAS[camMode] ?? CAMERAS[0];
   const targetX = world.x * 0.55;
+  // Lower to the ground while gliding, and widen the lens on a dash or under overdrive: speed reads
+  // as speed because the frame changes shape, not because a number goes up.
   const target = scratch.set(
     targetX,
-    CAMERA.height + view.height + world.y * 0.42,
+    CAMERA.height + view.height + world.y * 0.42 - (world.airborne ? 0.35 : 0),
     CAMERA.back + view.back + mods.camBack,
   );
+
+  const speedFov = BASE_FOV + (world.dashT > 0 || combat.overdrive ? 8 : 0);
+  if (Math.abs(camera.fov - speedFov) > 0.05) {
+    camera.fov += (speedFov - camera.fov) * Math.min(1, dt * 6);
+    camera.updateProjectionMatrix();
+  }
   chaseLook.set(
     world.x * 0.72,
     CAMERA.lookHeight + view.look + world.y * 0.6,
@@ -626,6 +656,8 @@ function playUpdate(dt) {
     dashing: world.dashT > 0,
     speed: world.speed,
     parried: world.parriedFlash > 0,
+    lean: Math.max(-1, Math.min(1, (RUN.lanes[world.lane] - world.x) * 0.8)),
+    look: lookAtThreat(),
   });
   world.parriedFlash = 0;
   if (particles) particles.update(dt);
@@ -1094,6 +1126,8 @@ async function boot() {
     }
     return;
   }
+
+  BASE_FOV = camera.fov;
 
   // Warm every shader on the countertop, so the first parry or burst never stalls a frame.
   if (typeof renderer.compileAsync === 'function') {

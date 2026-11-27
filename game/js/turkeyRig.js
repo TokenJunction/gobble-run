@@ -131,7 +131,9 @@ export function createTurkey(atlas) {
     const stride = speed * 1.35;
 
     body.position.y = Math.sin(clock * stride) * (state.airborne ? 0 : 0.045);
-    body.rotation.z = Math.sin(clock * stride * 0.5) * 0.05;
+    // Banking into a lane change, and an untracked head turn toward the nearest threat.
+    body.rotation.z = Math.sin(clock * stride * 0.5) * 0.05 + (state.lean ?? 0) * 0.16;
+    body.rotation.y += ((state.look ?? 0) - body.rotation.y) * Math.min(1, delta * 7);
 
     legs.forEach((leg, index) => {
       const phase = clock * stride + (index === 0 ? 0 : Math.PI);
