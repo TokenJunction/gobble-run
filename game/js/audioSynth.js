@@ -168,33 +168,36 @@ export function createAudio() {
       noiseBurst(audio.currentTime, 0.18, 0.16, 3200, 'highpass');
     },
 
-    /** The oven bed: a filtered noise loop that the kitchen act fades in. */
+    /** The oven bed: a filtered noise loop that the kitchen act fades in and out. */
     bed(on) {
       if (silent) return;
       const audio = ensure();
       if (!audio || failed) return;
-      if (!on) {
-        if (bed) {
-          bed.gain.gain.linearRampToValueAtTime(0.0001, audio.currentTime + 0.6);
+      // An audio node throwing must never take the run down with it.
+      try {
+        if (!on) {
+          if (bed) bed.gain.linearRampToValueAtTime(0.0001, audio.currentTime + 0.6);
+          return;
         }
-        return;
+        if (bed) return;
+        const frames = audio.sampleRate * 2;
+        const buffer = audio.createBuffer(1, frames, audio.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let index = 0; index < frames; index += 1) data[index] = Math.random() * 2 - 1;
+        const source = audio.createBufferSource();
+        source.buffer = buffer;
+        source.loop = true;
+        const filter = audio.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.value = 420;
+        bed = audio.createGain();
+        bed.gain.value = 0.0001;
+        source.connect(filter).connect(bed).connect(master);
+        source.start();
+        bed.gain.linearRampToValueAtTime(0.09, audio.currentTime + 1.5);
+      } catch {
+        failed = true;
       }
-      if (bed) return;
-      const frames = audio.sampleRate * 2;
-      const buffer = audio.createBuffer(1, frames, audio.sampleRate);
-      const data = buffer.getChannelData(0);
-      for (let index = 0; index < frames; index += 1) data[index] = Math.random() * 2 - 1;
-      const source = audio.createBufferSource();
-      source.buffer = buffer;
-      source.loop = true;
-      const filter = audio.createBiquadFilter();
-      filter.type = 'lowpass';
-      filter.frequency.value = 420;
-      bed = audio.createGain();
-      bed.gain.value = 0.0001;
-      source.connect(filter).connect(bed).connect(master);
-      source.start();
-      bed.gain.linearRampToValueAtTime(0.09, audio.currentTime + 1.5);
     },
 
     fanfare(win) {

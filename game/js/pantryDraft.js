@@ -82,8 +82,10 @@ export function createDraft(document) {
   function choose(index) {
     const card = offered[index];
     if (!card) return;
+    // Capture the handler first: hide() clears it, so checking afterwards silently ate the pick.
+    const handler = onPick;
     hide();
-    if (onPick) onPick(card);
+    if (handler) handler(card);
   }
 
   function show(cards, handler) {

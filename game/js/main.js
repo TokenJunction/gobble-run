@@ -506,9 +506,14 @@ function updateCamera(dt) {
     return;
   }
   if (world.screen === 'dying') {
-    const side = scratch.set(world.x + 4.6, 2.5, 6.2);
-    camera.position.lerp(side, Math.min(1, dt * 2.2));
-    camera.lookAt(world.x - 0.4, 1.15, -1.2);
+    // Killer POV: over the chef's shoulder and down the road at Kip, not a side-on diorama.
+    const chefX = chef.root.position.x;
+    const chefZ = chef.root.position.z;
+    camera.position.lerp(
+      scratch.set(chefX + 0.95, 2.35, chefZ + 1.7),
+      Math.min(1, dt * 3.4),
+    );
+    camera.lookAt(kip.root.position.x, 1.05, kip.root.position.z);
     return;
   }
   if (world.screen === 'over') {
@@ -730,11 +735,16 @@ function applyCard(card, nextIndex) {
 
 function dyingUpdate(raw) {
   dyingTimer += raw;
-  replayT = Math.min(1, dyingTimer / 1.6);
+  // 250 ms of impact freeze on the collision frame before the replay starts moving.
+  if (dyingTimer < 0.25) {
+    replayT = 0;
+  } else {
+    replayT = Math.min(1, (dyingTimer - 0.25) / 1.45);
+  }
   const sample = killCam.sample(replayT);
   kip.root.position.set(sample.kipX, sample.kipY, sample.kipZ);
   chef.root.position.set(sample.chefX, 0, sample.chefZ);
-  if (dyingTimer > 1.55) finishRun();
+  if (dyingTimer > 1.7) finishRun();
 }
 
 function frame(now) {
