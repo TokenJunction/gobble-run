@@ -11,6 +11,9 @@ export function createHud(document) {
     heat: document.getElementById('heat'),
     heatFill: document.getElementById('heat-fill'),
     heatText: document.getElementById('heat-text'),
+    needle: document.getElementById('thermo-needle'),
+    vignette: document.getElementById('heat-vignette'),
+    reticle: document.getElementById('reticle'),
     combo: document.getElementById('hud-combo'),
     dash: document.getElementById('hud-dash'),
     parry: document.getElementById('hud-parry'),
@@ -63,9 +66,13 @@ export function createHud(document) {
 
     const gapText = `${Math.max(0, Math.round(state.gap))} m behind`;
     set(el.heatText, 'gap', gapText);
+    // The gap is the thermometer: full track is safe, an empty one is well done.
     const ratio = Math.max(0, Math.min(1, state.gap / 9));
-    el.heatFill.style.width = `${Math.round(ratio * 100)}%`;
+    // Empty gauge is safe, a full one is well done: the mercury and the needle agree.
+    el.heatFill.style.width = `${Math.round((1 - ratio) * 100)}%`;
+    el.needle.style.left = `${Math.round((1 - ratio) * 100)}%`;
     el.heat.classList.toggle('danger', ratio < 0.4);
+    if (el.vignette) el.vignette.style.opacity = String(Math.max(0, Math.min(1, (0.6 - ratio) * 1.9)));
 
     el.lives.forEach((bird, index) => {
       bird.classList.toggle('spent', index >= state.lives);
@@ -79,8 +86,24 @@ export function createHud(document) {
     el.parry.classList.toggle('hot', parryReady);
   }
 
+  /** Puts the parry reticle on the pointer, and lights it when a blade is in reach. */
+  let aimArmed = null;
+  function aim(x, y, armed, on) {
+    const node = el.reticle;
+    if (!node) return;
+    node.classList.toggle('on', !!on);
+    if (!on) return;
+    node.style.transform = `translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0)`;
+    if (armed !== aimArmed) {
+      aimArmed = armed;
+      node.classList.toggle('armed', !!armed);
+    }
+  }
+
   function show(screen) {
     el.hud.hidden = screen !== 'play';
+    if (el.reticle && screen !== 'play') el.reticle.classList.remove('on');
+    if (el.vignette && screen !== 'play') el.vignette.style.opacity = '0';
     el.title.hidden = screen !== 'title';
     el.draft.hidden = screen !== 'draft';
     el.over.hidden = screen !== 'over';
@@ -142,5 +165,5 @@ export function createHud(document) {
     el.status.textContent = message;
   }
 
-  return { update, show, titleStats, report, ready, error, status, callout, clearCallouts, el };
+  return { update, show, titleStats, report, ready, error, status, callout, clearCallouts, aim, el };
 }

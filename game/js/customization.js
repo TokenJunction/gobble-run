@@ -111,6 +111,12 @@ export function createCustomization(document) {
   return {
     paint,
     apply,
+    /** Used by the gravy boat on the counter: the props and the chips are two views of one state. */
+    cycleBuild() {
+      build = BUILDS[(BUILDS.indexOf(build) + 1) % BUILDS.length];
+      paint();
+      return build;
+    },
     get build() {
       return build;
     },

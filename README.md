@@ -25,6 +25,16 @@ or dashes; the mutators make the farm harsher and pay more for it.
 - **G** is the war gobble: score, and a little more distance between you and him.
 - **P** freezes the game and hides the HUD, for a clean capture.
 
+The title is the same kitchen you are about to run through. The **gravy boat** cycles the build, the
+**oven dial** sets the heat, the **prism** switches the camera between Chase and Tactical, and `V`
+flips the whole look to Cyber-Noir. Pressing `Space` dollies the camera down behind Kip's shoulders
+in 0.62 seconds and hands over control without a cut; the world is at full speed when it lands.
+
+Under the pointer is a reticle, and it lights cyan with a dashed reach ring whenever a thrown blade
+is inside parry range. The gap to Silas is a meat thermometer — empty is SAFE, full is WELL DONE —
+and the edges of the frame warm as he closes. Caught or escaped, the report orbits the final frame
+until you press `R`.
+
 Corn is the only thing that buys road — every ear pushes Silas back. Every hit costs you three
 metres of it, and he is never far enough behind. Reach zero and he has you.
 
@@ -40,8 +50,8 @@ Four renders of the real game, staged through `?shot=` with the game's own rules
 
 | | |
 |---|---|
-| `01-cover-title.jpg` | the title over the living countertop, with the build and mutator chips that start the run |
-| `02-kitchen-chase.jpg` | mid-run: a deflected blade called out on screen, an oven lit, corn on the road |
+| `01-cover-title.jpg` | the title over the living countertop: the boat, the dial and the prism, with the build and mutator chips |
+| `02-kitchen-chase.jpg` | mid-run: the reticle locked on an airborne blade, the callout, the thermometer, an oven lit |
 | `03-pantry-draft.jpg` | the Pantry Protocol draft over the live courtyard |
 | `04-escaped.jpg` | the report after the portal takes you |
 

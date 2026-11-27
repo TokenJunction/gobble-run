@@ -96,6 +96,22 @@ let physics = null;
 let particles = null;
 const custom = createCustomization(document);
 
+// Two cameras, one of which the prism on the counter switches to.
+const CAMERAS = [
+  { name: 'Chase cam', height: 0, back: 0, look: 0 },
+  { name: 'Tactical cam', height: 2.2, back: 1.5, look: -0.3 },
+];
+let camMode = 0;
+
+// The title-to-chase swoop: one dolly, no cut.
+let swoopT = 1;
+let overClock = 0;
+const swoopFrom = new THREE.Vector3();
+const swoopLook = new THREE.Vector3();
+const chaseLook = new THREE.Vector3();
+const lookTmp = new THREE.Vector3();
+const pointerScreen = { x: window.innerWidth * 0.5, y: window.innerHeight * 0.45 };
+
 const portal = new THREE.Group();
 const ring = new THREE.Mesh(
   new THREE.TorusGeometry(3.1, 0.32, 12, 40),
@@ -252,6 +268,9 @@ function startRun() {
   audio.unlock();
   audio.bed(true);
   feel.setSlowmo(1);
+  swoopT = 0;
+  swoopFrom.copy(camera.position);
+  swoopLook.set(1.7, 1.0, -5.6);
   hud.status('Run for the trees');
 }
 
@@ -396,6 +415,7 @@ function escapeWin() {
 
 function finishRun() {
   world.screen = 'over';
+  overClock = 0;
   feel.setSlowmo(1, 8);
   const best = Math.max(world.best, Math.floor(world.score));
   world.best = best;
@@ -425,15 +445,46 @@ function updateCamera(dt) {
     camera.lookAt(world.x - 0.4, 1.15, -1.2);
     return;
   }
+  if (world.screen === 'over') {
+    // The report orbits the freeze-frame instead of staring at it.
+    overClock += dt;
+    const angle = -0.55 + Math.sin(overClock * 0.4) * 0.45;
+    const radius = 7.6;
+    camera.position.set(
+      world.x * 0.55 + Math.sin(angle) * radius,
+      2.6 + Math.cos(overClock * 0.3) * 0.25,
+      -1.6 + Math.cos(angle) * radius,
+    );
+    camera.lookAt(world.x * 0.6, 1.2, -2.2);
+    return;
+  }
+
+  const view = CAMERAS[camMode] ?? CAMERAS[0];
   const targetX = world.x * 0.55;
-  camera.position.lerp(
-    scratch.set(targetX, CAMERA.height + world.y * 0.42, CAMERA.back + mods.camBack),
-    Math.min(1, dt * 5.5),
+  const target = scratch.set(
+    targetX,
+    CAMERA.height + view.height + world.y * 0.42,
+    CAMERA.back + view.back + mods.camBack,
   );
+  chaseLook.set(
+    world.x * 0.72,
+    CAMERA.lookHeight + view.look + world.y * 0.6,
+    CAMERA.lookAhead,
+  );
+
+  if (swoopT < 1) {
+    const eased = swoopT * swoopT * (3 - 2 * swoopT);
+    camera.position.lerpVectors(swoopFrom, target, eased);
+    lookTmp.lerpVectors(swoopLook, chaseLook, eased);
+    camera.lookAt(lookTmp);
+  } else {
+    camera.position.lerp(target, Math.min(1, dt * 5.5));
+    camera.lookAt(chaseLook);
+  }
+
   const shake = feel.offset();
   camera.position.x += shake.x;
   camera.position.y += shake.y;
-  camera.lookAt(world.x * 0.72, CAMERA.lookHeight + world.y * 0.6, CAMERA.lookAhead);
   camera.rotation.z += shake.roll;
 }
 
@@ -546,7 +597,19 @@ function playUpdate(dt) {
   roadMaterial.map.offset.y = -world.distance * 0.15;
 
   world.score = Math.max(world.score, 0);
-  if (!simulating) hud.update(world, actAt(world.distance).name);
+  if (!simulating) {
+    hud.update(world, actAt(world.distance).name);
+    let armed = false;
+    for (const knife of physics.knives) {
+      if (!knife.alive || knife.parried) continue;
+      const t = knife.body.translation();
+      if (Math.hypot(t.x - world.x, t.z) < 5.5) {
+        armed = true;
+        break;
+      }
+    }
+    hud.aim(pointerScreen.x, pointerScreen.y, armed, true);
+  }
 
   killCam.push(world.x, world.y, 0, chef.root.position.x, chef.root.position.z, world.gap, world.speed, 0);
 }
@@ -588,8 +651,12 @@ function frame(now) {
   last = now;
   governor.update(raw);
 
+  if (swoopT < 1) swoopT = Math.min(1, swoopT + raw / 0.62);
+
   if (world.screen === 'play') {
-    const dt = feel.update(raw);
+    // The world starts slow under the dolly and is at full speed when it lands.
+    const ramp = swoopT < 1 ? 0.3 + 0.7 * swoopT : 1;
+    const dt = feel.update(raw) * ramp;
     if (dt > 0) playUpdate(dt);
   } else if (world.screen === 'dying') {
     feel.update(raw);
@@ -710,6 +777,9 @@ window.addEventListener('keydown', (event) => {
 
 canvas.addEventListener('pointermove', (event) => {
   pointerNdc.set((event.clientX / window.innerWidth) * 2 - 1, -(event.clientY / window.innerHeight) * 2 + 1);
+  pointerScreen.x = event.clientX;
+  pointerScreen.y = event.clientY;
+  if (world.screen === 'play') hud.aim(pointerScreen.x, pointerScreen.y, false, true);
 });
 
 canvas.addEventListener('pointerdown', (event) => {
@@ -718,15 +788,20 @@ canvas.addEventListener('pointerdown', (event) => {
 
   if (world.screen === 'title') {
     const hit = countertop.pick(pointerNdc.x, pointerNdc.y, camera);
+    if (hit === 'boat') {
+      // The props and the chips are two views of the same state.
+      custom.cycleBuild();
+      hud.status(`${custom.build.name}: ${custom.build.text}`);
+      return;
+    }
     if (hit === 'dial') {
       countertop.cycleTemp();
       hud.titleStats(world.best, `${countertop.settings.label} · ${MODES[countertop.mode].name}`);
       return;
     }
     if (hit === 'prism') {
-      countertop.toggleMode();
-      applyAct(world.act);
-      hud.titleStats(world.best, `${countertop.settings.label} · ${MODES[countertop.mode].name}`);
+      camMode = (camMode + 1) % CAMERAS.length;
+      hud.status(`${CAMERAS[camMode].name}`);
       return;
     }
     startRun();
@@ -940,8 +1015,27 @@ function stageShot(name) {
       close ? CAMERA.height + 1.1 : CAMERA.height,
       close ? CAMERA.back + 2.6 : CAMERA.back,
     );
-    camera.lookAt(world.x * 0.72, close ? 1.1 : CAMERA.lookHeight, close ? CAMERA.lookAhead + 1 : CAMERA.lookAhead);
+    camera.lookAt(
+      world.x * 0.72,
+      close ? 1.1 : CAMERA.lookHeight + (CAMERAS[camMode] ?? CAMERAS[0]).look,
+      close ? CAMERA.lookAhead + 1 : CAMERA.lookAhead,
+    );
     lighting.follow(scratch.set(world.x, 0, 0), sabotage.nearestOvens(0));
+  }
+
+  if (name === 'play') {
+    // The reticle is part of the capture: it shows the mouse is the parry.
+    camera.updateMatrixWorld();
+    camera.updateProjectionMatrix();
+    const blade = physics.knives.find((knife) => knife.alive && !knife.parried);
+    const at = blade ? blade.body.translation() : { x: -1.15, y: 1.42, z: -8.4 };
+    const mark = new THREE.Vector3(at.x, at.y, at.z).project(camera);
+    hud.aim(
+      (mark.x * 0.5 + 0.5) * window.innerWidth,
+      (-mark.y * 0.5 + 0.5) * window.innerHeight,
+      true,
+      true,
+    );
   }
 
   renderer.render(scene, camera);
@@ -951,4 +1045,4 @@ function stageShot(name) {
 
 boot();
 
-export { world, renderer };
+export { world, renderer, camera };
