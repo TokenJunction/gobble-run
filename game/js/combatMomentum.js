@@ -91,6 +91,13 @@ export class CombatMomentumController {
     };
   }
 
+  /** A blade that lands breaks the streak and burns the heat the chase had banked. */
+  breakCombo() {
+    this.combo = 0;
+    this.comboTimer = 0;
+    this.heat = Math.max(0, this.heat - 25);
+  }
+
   /** A miss that was covered still pays a little: the window was open, the blade was not there. */
   rewardCloseCall() {
     this.combo += 1;

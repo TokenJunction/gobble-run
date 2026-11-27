@@ -77,7 +77,10 @@ export function createHud(document) {
     el.heat.classList.toggle('danger', ratio < 0.4);
     if (el.vignette) el.vignette.style.opacity = String(Math.max(0, Math.min(1, (0.6 - ratio) * 1.9)));
 
+    // The fourth bird is in the row from boot but stays out of sight until a card earns it.
+    const slots = state.lifeSlots ?? 3;
     el.lives.forEach((bird, index) => {
+      bird.classList.toggle('extra', index >= slots);
       bird.classList.toggle('spent', index >= state.lives);
     });
 

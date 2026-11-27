@@ -9,6 +9,7 @@ export function createKillCam(frames = 180) {
   let head = 0;
   let filled = 0;
   let snapshot = null;
+  let snapshotCount = 0;
 
   /** kip x/y/z, chef x/z, gap, speed — eight floats, no objects. */
   function push(kipX, kipY, kipZ, chefX, chefZ, gap, speed, parried) {
@@ -25,9 +26,20 @@ export function createKillCam(frames = 180) {
     if (filled < frames) filled += 1;
   }
 
-  /** Freezes the buffer at the moment of death; the live run stops writing until restart. */
+  /**
+   * Freezes the buffer at the moment of death, unwrapped into chronological order: the ring's
+   * oldest frame comes first, so playback runs forward instead of jumping at the write head.
+   */
   function capture() {
-    snapshot = data.slice();
+    const count = filled;
+    const oldest = count === frames ? head : 0;
+    const unwrapped = new Float32Array(frames * STRIDE);
+    for (let index = 0; index < count; index += 1) {
+      const from = ((oldest + index) % frames) * STRIDE;
+      unwrapped.set(data.subarray(from, from + STRIDE), index * STRIDE);
+    }
+    snapshot = unwrapped;
+    snapshotCount = count;
     return snapshot;
   }
 
@@ -38,7 +50,7 @@ export function createKillCam(frames = 180) {
   const out = { kipX: 0, kipY: 0, kipZ: 0, chefX: 0, chefZ: 0, gap: 0, speed: 0, parried: 0 };
   function sample(progress) {
     const source = snapshot ?? data;
-    const count = snapshot ? frames : filled;
+    const count = snapshot ? snapshotCount : filled;
     const index = Math.max(0, Math.min(count - 1, Math.floor(progress * (count - 1))));
     const offset = index * STRIDE;
     out.kipX = source[offset];
@@ -56,6 +68,7 @@ export function createKillCam(frames = 180) {
     head = 0;
     filled = 0;
     snapshot = null;
+    snapshotCount = 0;
   }
 
   return {

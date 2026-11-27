@@ -172,7 +172,8 @@ const world = {
   parries: 0,
   gobbles: 0,
   near: 0,
-  combo: 1,
+  combo: 0,
+  lifeSlots: RUN.lives,
   invuln: 0,
   parriedFlash: 0,
   act: 0,
@@ -260,7 +261,10 @@ function resetWorld() {
   world.parries = 0;
   world.gobbles = 0;
   world.near = 0;
-  world.combo = 1;
+  world.combo = 0;
+  world.lifeSlots = RUN.lives;
+  // A dodge from the last run must not pay the cheeky bonus on this one's first gobble.
+  world.lastDodge = -99;
   world.invuln = 0;
   world.parriedFlash = 0;
   world.act = 0;
@@ -399,7 +403,8 @@ function takeHit() {
   world.lives -= 1;
   world.invuln = RUN.invulnerable;
   world.gap -= CHASE.hitGap;
-  world.combo = 1;
+  combat.breakCombo();
+  world.combo = combat.combo;
   world.parriedFlash = 0;
   feel.punch(0.07, 0.36);
   audio.hit();
@@ -461,7 +466,6 @@ function resolveDeflection(knife) {
   physics.parryKnife(knife, { x: aim.x * speed, y: Math.max(5, aim.y * speed), z: aim.z * speed });
 
   world.parries += 1;
-  world.combo = Math.min(9, world.combo + 1);
   world.gap = Math.min(14, world.gap + (result.outcome === 'perfect' ? 0.9 : 0.5));
   world.score += Math.round(result.points * (1 + mods.scoreScale) * (combat.overdrive ? 2 : 1));
   world.parriedFlash = 1;
@@ -470,7 +474,7 @@ function resolveDeflection(knife) {
   if (mods.parryStun) world.gap = Math.min(14, world.gap + 1.1);
 
   feel.punch(result.outcome === 'perfect' ? 0.038 : 0.02, result.outcome === 'perfect' ? 0.3 : 0.16);
-  audio.parry(world.combo);
+  audio.parry(combat.combo);
   buzz(result.outcome === 'perfect' ? 18 : 10);
   hud.callout(result.outcome === 'perfect' ? 'PERFECT DEFLECTION' : 'DEFLECTED', 'cyan');
   if (result.outcome === 'perfect') {
@@ -700,6 +704,9 @@ function playUpdate(dt) {
     const blade = aimBlade() || nearbyBlade(3.2);
     if (blade) resolveDeflection(blade);
   }
+  // The HUD reads the combo and cooldown the rank does, so its counter cannot drift from it.
+  world.combo = combat.combo;
+  world.parryGlow = combat.parryCooldown <= 0 ? 1 : 0;
 
   kip.root.position.set(world.x, world.y, 0);
   kip.root.rotation.y = (RUN.lanes[world.lane] - world.x) * 0.12;
@@ -815,7 +822,10 @@ function openDraft(nextIndex) {
 function applyCard(card, nextIndex) {
   taken.push(card.id);
   card.apply(mods);
-  if (card.id === 'featherweight') world.lives = Math.min(RUN.lives + mods.extraLife, world.lives + 1);
+  if (card.id === 'featherweight') {
+    world.lives = Math.min(RUN.lives + mods.extraLife, world.lives + 1);
+    world.lifeSlots = Math.max(world.lifeSlots, world.lives);
+  }
   world.gap = Math.min(14, world.gap + 3 + mods.mercy);
   world.act = nextIndex;
   applyAct(nextIndex);

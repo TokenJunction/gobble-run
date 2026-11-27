@@ -172,6 +172,11 @@ body {
   transform: scale(0.8);
 }
 
+/* The fourth life slot only occupies the row once Featherweight has been drafted. */
+.bird.extra {
+  display: none;
+}
+
 .heat {
   position: absolute;
   top: 5.6rem;
