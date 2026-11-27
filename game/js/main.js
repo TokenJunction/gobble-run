@@ -1321,4 +1321,4 @@ function stageShot(name) {
 
 boot();
 
-export { world, renderer, camera, combat, physics, kip, feel };
+export { world, renderer, camera, combat, physics, kip, feel, sabotage };
