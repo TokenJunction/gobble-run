@@ -5,3 +5,6 @@ kit/
 shots/
 devserver.mjs
 *.tar.gz
+
+# Rebuild brief: an input for the traced session, never part of the entry.
+BUILD-BRIEF.md

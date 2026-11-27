@@ -276,7 +276,7 @@ function resetWorld() {
   custom.apply(mods);
   combat.reset();
   taken.length = 0;
-  if (sabotage) sabotage.setTuning({ rowGapScale: mods.rowGapScale });
+  if (sabotage) sabotage.setTuning({ rowGapScale: mods.rowGapScale, hazard: world.settings.hazard });
   hud.clearCallouts();
   if (particles) particles.clear();
 
@@ -1071,7 +1071,9 @@ document.addEventListener('visibilitychange', () => {
     return;
   }
   audio.suspend();
-  if (world.screen === 'play' || world.screen === 'draft') {
+  // A draft is already a standing start: pausing it would stack the pause screen under the cards
+  // and resume the run with the draft still open, so only a live run is paused here.
+  if (world.screen === 'play') {
     world.screen = 'paused';
     hud.show('paused');
     audio.bed(false);

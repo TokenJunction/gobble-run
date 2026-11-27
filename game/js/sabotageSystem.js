@@ -64,7 +64,7 @@ export function createSabotage(scene, atlas, physics) {
   let nextRowAt = 24;
   let nextSceneryAt = 0;
   let act = 0;
-  const tuning = { rowGapScale: 1 };
+  const tuning = { rowGapScale: 1, hazard: 1 };
 
   const dummy = new THREE.Object3D();
 
@@ -148,7 +148,9 @@ export function createSabotage(scene, atlas, physics) {
     const z = SPAWN.horizon;
     const lanes = [0, 1, 2];
     const blockers = [];
-    const count = act === 0 ? 1 : Math.random() < 0.45 ? 2 : 1;
+    // The oven dial's hazard figure moves the odds of a second blocker, never the first one.
+    const doubles = Math.min(0.8, 0.45 * tuning.hazard);
+    const count = act === 0 ? 1 : Math.random() < doubles ? 2 : 1;
     for (let index = 0; index < count; index += 1) {
       const laneIndex = Math.floor(Math.random() * lanes.length);
       const lane = lanes.splice(laneIndex, 1)[0];
@@ -184,20 +186,24 @@ export function createSabotage(scene, atlas, physics) {
         }
         continue;
       }
+      const from = item.z;
       item.z += speed * delta;
+      // A dash on a slow frame can carry a prop past Kip between two updates, so the whole segment
+      // it crossed is tested rather than the point it happened to land on.
+      const sweptNear = Math.min(from, item.z);
+      const sweptFar = Math.max(from, item.z);
 
       if (!item.scenery) {
-        const dz = Math.abs(item.z - kip.z);
         const dx = Math.abs(item.x - kip.x);
 
         if (item.kind === 'corn') {
-          if (dz < 1.4 && dx < 0.95 && kip.y < 1.6) {
+          if (sweptFar >= kip.z - 1.4 && sweptNear <= kip.z + 1.4 && dx < 0.95 && kip.y < 1.6) {
             onEvent('corn');
             release(item);
             items.splice(index, 1);
             continue;
           }
-        } else if (dz < 1.15 && dx < 1.05 && !item.near) {
+        } else if (sweptFar >= kip.z - 1.15 && sweptNear <= kip.z + 1.15 && dx < 1.05 && !item.near) {
           item.near = true;
           const clears =
             (item.kind === 'hay' && kip.y > 0.8) ||
