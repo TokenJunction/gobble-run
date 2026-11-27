@@ -64,6 +64,7 @@ export function createSabotage(scene, atlas, physics) {
   let nextRowAt = 24;
   let nextSceneryAt = 0;
   let act = 0;
+  const tuning = { rowGapScale: 1 };
 
   const dummy = new THREE.Object3D();
 
@@ -244,7 +245,8 @@ export function createSabotage(scene, atlas, physics) {
     }
 
     if (distance >= nextRowAt) {
-      nextRowAt = distance + SPAWN.rowGapMin + Math.random() * (SPAWN.rowGapMax - SPAWN.rowGapMin);
+      const gap = SPAWN.rowGapMin + Math.random() * (SPAWN.rowGapMax - SPAWN.rowGapMin);
+      nextRowAt = distance + gap * tuning.rowGapScale;
       spawnRow();
     }
     if (distance >= nextSceneryAt) {
@@ -307,5 +309,9 @@ export function createSabotage(scene, atlas, physics) {
     return found;
   }
 
-  return { update, spawnCorn, spawnObstacle, spawnScenery, reset, setAct, nearestOvens, items, pools };
+  function setTuning(next) {
+    Object.assign(tuning, next);
+  }
+
+  return { update, spawnCorn, spawnObstacle, spawnScenery, reset, setAct, setTuning, nearestOvens, items, pools };
 }

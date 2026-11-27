@@ -15,6 +15,10 @@ through the kitchen, the courtyard and the timberline to a portal in the trees.
 You are Kip Vance. Chef Silas is behind you with a cleaver, and the road ahead is the kitchen he
 means to cook you in.
 
+Before the run, on the title: pick a **turkey build** (Glider Plumage, Iron Spurs, Gravy Blaster) and a
+**run mutator** (Butcher Blitz, Open Hearth, Pro Chase Cam). The builds change how Kip flies, fights
+or dashes; the mutators make the farm harsher and pay more for it.
+
 - **WASD / arrows** change lane and duck, **Space** flutters (jump), **Shift** burns a panic dash.
 - **Mouse + click** is the blade-bounce: aim at a thrown cleaver and click to knock it out of the
   air. Forty milliseconds of hitstop, a rising pentatonic bell, and the chef loses ground.
@@ -36,9 +40,9 @@ Four renders of the real game, staged through `?shot=` with the game's own rules
 
 | | |
 |---|---|
-| `01-cover-title.jpg` | the title over the living countertop |
-| `02-kitchen-chase.jpg` | mid-run: a blade in the air, an oven lit, corn on the road |
-| `03-roasted.jpg` | the Roast Report after Silas catches you |
+| `01-cover-title.jpg` | the title over the living countertop, with the build and mutator chips that start the run |
+| `02-kitchen-chase.jpg` | mid-run: a deflected blade called out on screen, an oven lit, corn on the road |
+| `03-pantry-draft.jpg` | the Pantry Protocol draft over the live courtyard |
 | `04-escaped.jpg` | the report after the portal takes you |
 
 ## Running it
@@ -77,6 +81,8 @@ summary the judge reads.
 | `pantryDraft.js` | the three-card draft between acts |
 | `killCamBuffer.js` | the 180-frame replay buffer, one Float32Array |
 | `countertopCustomizer.js` | the living countertop and its three clickable props |
+| `customization.js` | the three turkey builds and the three run mutators |
+| `particles.js` | feathers and embers, one pooled Points cloud |
 | `diegeticHud.js` | the HUD and every line of interface text |
 | `feel.js` | hitstop, slow motion, screen shake |
 | `audioSynth.js` | every sound, synthesised |

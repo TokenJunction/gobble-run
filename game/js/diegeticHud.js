@@ -33,6 +33,20 @@ export function createHud(document) {
     status: document.getElementById('status'),
   };
 
+  // Callouts: the kinetic proof a still frame can carry. Six divs, recycled, never rebuilt.
+  const calloutLayer = document.createElement('div');
+  calloutLayer.id = 'callouts';
+  document.body.append(calloutLayer);
+  const calloutNodes = [];
+  for (let index = 0; index < 6; index += 1) {
+    const node = document.createElement('div');
+    node.className = 'callout';
+    node.style.opacity = '0';
+    calloutLayer.append(node);
+    calloutNodes.push(node);
+  }
+  let calloutCursor = 0;
+
   let last = {};
 
   function set(node, key, value) {
@@ -92,6 +106,26 @@ export function createHud(document) {
     el.overNear.textContent = `${state.near} near misses`;
   }
 
+  /** Pops a line of text over the game: KNIFE DEFLECTED +120, CLOSE SHAVE +15, and so on. */
+  function callout(text, tone = 'gold') {
+    const node = calloutNodes[calloutCursor % calloutNodes.length];
+    calloutCursor += 1;
+    node.textContent = text;
+    node.dataset.tone = tone;
+    node.style.opacity = '1';
+    node.style.animation = 'none';
+    // Force the animation to restart on a recycled node.
+    void node.offsetWidth;
+    node.style.animation = 'callout-pop 1.1s ease-out forwards';
+  }
+
+  function clearCallouts() {
+    calloutNodes.forEach((node) => {
+      node.style.opacity = '0';
+      node.style.animation = 'none';
+    });
+  }
+
   function ready() {
     el.boot.classList.add('gone');
     setTimeout(() => {
@@ -108,5 +142,5 @@ export function createHud(document) {
     el.status.textContent = message;
   }
 
-  return { update, show, titleStats, report, ready, error, status, el };
+  return { update, show, titleStats, report, ready, error, status, callout, clearCallouts, el };
 }

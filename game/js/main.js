@@ -17,6 +17,8 @@ import { drawCards, createDraft } from './pantryDraft.js';
 import { createKillCam } from './killCamBuffer.js';
 import { createHud } from './diegeticHud.js';
 import { createCountertop, TEMPS } from './countertopCustomizer.js';
+import { createCustomization } from './customization.js';
+import { createParticles } from './particles.js';
 
 window.addEventListener('error', (event) => {
   window.__shotError = String((event.error && event.error.stack) || event.message);
@@ -91,6 +93,8 @@ scene.add(chef.root);
 let sabotage = null;
 let countertop = null;
 let physics = null;
+let particles = null;
+const custom = createCustomization(document);
 
 const portal = new THREE.Group();
 const ring = new THREE.Mesh(
@@ -136,15 +140,24 @@ const world = {
   best: 0,
 };
 
-const mods = {
+const BASE_MODS = {
   extraLife: 0,
   cornValue: 1,
   cornGap: 1,
   parrySpread: 1,
+  parryStun: 0,
   dashCooldown: 1,
   mercy: 0,
   laneEase: 1,
+  jump: 1,
+  gravity: 1,
+  dashBoost: 1,
+  knifeSpeed: 1,
+  rowGapScale: 1,
+  scoreScale: 0,
+  camBack: 0,
 };
+const mods = { ...BASE_MODS };
 const taken = [];
 
 const pointer = new THREE.Vector2(0, 0);
@@ -212,14 +225,12 @@ function resetWorld() {
   world.escaped = false;
   world.settings = countertop ? countertop.settings : TEMPS[1];
 
-  mods.extraLife = 0;
-  mods.cornValue = 1;
-  mods.cornGap = 1;
-  mods.parrySpread = 1;
-  mods.dashCooldown = 1;
-  mods.mercy = 0;
-  mods.laneEase = 1;
+  Object.assign(mods, BASE_MODS);
+  custom.apply(mods);
   taken.length = 0;
+  if (sabotage) sabotage.setTuning({ rowGapScale: mods.rowGapScale });
+  hud.clearCallouts();
+  if (particles) particles.clear();
 
   if (sabotage) sabotage.reset(0);
   if (physics) {
@@ -249,7 +260,7 @@ function startRun() {
 function jump() {
   if (world.airborne) return;
   world.airborne = true;
-  world.vy = TURKEY.jump;
+  world.vy = TURKEY.jump * mods.jump;
   world.sliding = false;
   world.slideT = 0;
 }
@@ -269,6 +280,7 @@ function dash() {
   world.dashCd = RUN.dashCooldown * mods.dashCooldown;
   audio.dash();
   feel.punch(0.02, 0.06);
+  hud.callout('PANIC BURN', 'gold');
 }
 
 function gobble() {
@@ -276,7 +288,8 @@ function gobble() {
   world.score += SCORE.gobble;
   world.gap = Math.min(14, world.gap + CHASE.gobbleGap);
   audio.gobble();
-  hud.status('War gobble! +150');
+  hud.callout(`WAR GOBBLE +${SCORE.gobble}`, 'gold');
+  if (particles) particles.burst(world.x, world.y + 1.1, 0, 14, 3.2, 3.4);
 }
 
 function changeLane(direction) {
@@ -294,7 +307,8 @@ function takeHit() {
   world.parriedFlash = 0;
   feel.punch(0.07, 0.36);
   audio.hit();
-  hud.status('Hit!');
+  hud.callout('HIT', 'red');
+  if (particles) particles.burst(world.x, world.y + 0.9, 0, 20, 4, 4);
   if (world.lives <= 0) die();
 }
 
@@ -307,9 +321,11 @@ function parryKnife(knife) {
   world.score += SCORE.parry * world.combo;
   world.gap = Math.min(14, world.gap + 0.5);
   world.parriedFlash = 1;
+  if (mods.parryStun) world.gap = Math.min(14, world.gap + 1.1);
   feel.punch(0.04, 0.2);
   audio.parry(world.combo);
-  hud.status('Blade-bounce!');
+  hud.callout(`KNIFE DEFLECTED +${SCORE.parry * world.combo}`, 'cyan');
+  if (particles) particles.burst(knife.body.translation().x, 1.4, 0, 12, 3.6, 3);
 }
 
 function tryParry() {
@@ -345,6 +361,7 @@ function onHazard(kind) {
   if (kind === 'near') {
     world.near += 1;
     world.score += SCORE.nearMiss;
+    hud.callout(`CLOSE SHAVE +${SCORE.nearMiss}`, 'gold');
     return;
   }
   if (kind === 'hit') takeHit();
@@ -410,7 +427,7 @@ function updateCamera(dt) {
   }
   const targetX = world.x * 0.55;
   camera.position.lerp(
-    scratch.set(targetX, CAMERA.height + world.y * 0.42, CAMERA.back),
+    scratch.set(targetX, CAMERA.height + world.y * 0.42, CAMERA.back + mods.camBack),
     Math.min(1, dt * 5.5),
   );
   const shake = feel.offset();
@@ -427,7 +444,7 @@ function playUpdate(dt) {
   const ramp = Math.min(RUN.maxSpeed, RUN.startSpeed + world.distance * 0.0132);
   world.speed = ramp * dashFactor * world.settings.speed;
   world.distance += world.speed * dt;
-  world.score += world.speed * dt * SCORE.perMetre;
+  world.score += world.speed * dt * SCORE.perMetre * (1 + mods.scoreScale);
 
   world.gap -= CHASE.decay * dt;
   world.gap = Math.min(14, world.gap);
@@ -436,7 +453,7 @@ function playUpdate(dt) {
   world.x += (targetX - world.x) * Math.min(1, dt * RUN.laneEase * mods.laneEase);
 
   if (world.airborne) {
-    world.vy += TURKEY.gravity * dt;
+    world.vy += TURKEY.gravity * mods.gravity * dt;
     world.y += world.vy * dt;
     if (world.y <= 0) {
       world.y = 0;
@@ -463,6 +480,7 @@ function playUpdate(dt) {
     parried: world.parriedFlash > 0,
   });
   world.parriedFlash = 0;
+  if (particles) particles.update(dt);
 
   sabotage.update(
     dt,
@@ -492,7 +510,7 @@ function playUpdate(dt) {
     physics.throwKnife(
       scratch.set(chefOut.hand.x, chefOut.hand.y, chefOut.hand.z).clone(),
       new THREE.Vector3(world.x, world.y + 0.95, 0),
-      25 + Math.random() * 6,
+      (25 + Math.random() * 6) * mods.knifeSpeed,
     );
     audio.whoosh();
   }
@@ -506,9 +524,10 @@ function playUpdate(dt) {
     return;
   }
 
-  const nextAct = ACTS[actIndexAt(world.distance) + 1];
-  if (nextAct && world.distance >= nextAct.start && world.act < actIndexAt(world.distance)) {
-    openDraft(actIndexAt(world.distance));
+  // The draft opens on the boundary of the act after the one being played, once.
+  const nextActIndex = world.act + 1;
+  if (ACTS[nextActIndex] && world.distance >= ACTS[nextActIndex].start) {
+    openDraft(nextActIndex);
   }
 
   portal.visible = world.distance > 1030;
@@ -766,7 +785,7 @@ function autopilot() {
   if (world.gap < 5.5 && world.gobbles < 2) gobble();
 }
 
-function simulate(seconds, drive = true) {
+function simulate(seconds, drive = true, stopAtDraft = false) {
   const step = 1 / 60;
   simulating = true;
   audio.silence(true);
@@ -775,6 +794,7 @@ function simulate(seconds, drive = true) {
     if (drive) autopilot();
     playUpdate(step);
     if (world.screen === 'draft') {
+      if (stopAtDraft) break;
       // A staged run takes the first card offered rather than waiting on a click.
       draft.hide();
       applyCard(drawCards(taken)[0], world.act + 1);
@@ -799,6 +819,8 @@ async function boot() {
 
   sabotage = createSabotage(scene, atlas, physics);
   countertop = createCountertop(scene, atlas);
+  particles = createParticles(scene, atlas);
+  custom.paint();
   world.best = readBest();
 
   applyAct(0);
@@ -872,6 +894,8 @@ function showcase() {
   kip.root.position.set(0, world.y, 0);
   kip.update(0.016, { airborne: true, sliding: false, dashing: false, speed: 21, parried: true });
   hud.update(world, actAt(world.distance).name);
+  hud.callout('KNIFE DEFLECTED +240', 'cyan');
+  if (particles) particles.burst(-0.6, 1.5, -3, 10, 3, 3);
 }
 
 function stageShot(name) {
@@ -889,9 +913,16 @@ function stageShot(name) {
     if (name === 'caught') {
       simulate(42, false);
     } else if (name === 'escaped') {
+      world.parries = 9;
+      world.gobbles = 4;
+      world.near = 12;
+      world.score = 7420;
       world.distance = RUN.escapeMetres - 70;
       world.gap = 6.5;
       simulate(7);
+    } else if (name === 'draft') {
+      world.distance = 396;
+      simulate(6, true, true);
     } else {
       showcase();
     }
@@ -900,6 +931,7 @@ function stageShot(name) {
   if (name === 'title') {
     kip.update(0.016, { airborne: false, sliding: false, dashing: false, speed: 6 });
     lighting.follow(scratch.set(0, 0, -5), []);
+    hud.titleStats(world.best, `${countertop.settings.label} · ${MODES[countertop.mode].name}`);
   } else {
     hud.update(world, actAt(world.distance).name);
     const close = world.screen === 'over';
