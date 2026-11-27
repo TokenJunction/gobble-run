@@ -25,6 +25,8 @@ or dashes; the mutators make the farm harsher and pay more for it.
   the dash, and lands 38 ms of hitstop. A covered deflection still sends it back, just slower.
 - **G** is the war gobble: score, and a little more distance between you and him.
 - **P** freezes the game and hides the HUD, for a clean capture.
+- **Touch** (phones): swipe left or right to change lane, up to flutter, down to slide, tap to parry.
+  A jump press buffers for 100 ms, so one made just before landing still fires.
 
 The title is the same kitchen you are about to run through. The **gravy boat** cycles the build, the
 **oven dial** sets the heat, the **prism** switches the camera between Chase and Tactical, and `V`

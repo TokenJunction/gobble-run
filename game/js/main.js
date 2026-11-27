@@ -114,6 +114,13 @@ const chaseLook = new THREE.Vector3();
 const lookTmp = new THREE.Vector3();
 const pointerScreen = { x: window.innerWidth * 0.5, y: window.innerHeight * 0.45 };
 const combat = new CombatMomentumController();
+let touch = null;
+let jumpBuffer = 0;
+
+// Phones get swipe controls and a line telling them so; the desktop poster stays as it was.
+if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) {
+  document.body.classList.add('touch');
+}
 
 const portal = new THREE.Group();
 const ring = new THREE.Mesh(
@@ -281,7 +288,11 @@ function startRun() {
 /* ------------------------------------------------------------------ actions */
 
 function jump() {
-  if (world.airborne) return;
+  if (world.airborne) {
+    // 100 ms of grace, so a press just before landing still counts.
+    jumpBuffer = 0.1;
+    return;
+  }
   world.airborne = true;
   world.vy = TURKEY.jump * mods.jump;
   world.sliding = false;
@@ -554,6 +565,14 @@ function playUpdate(dt) {
       world.y = 0;
       world.vy = 0;
       world.airborne = false;
+    }
+  }
+
+  if (jumpBuffer > 0) {
+    jumpBuffer -= dt;
+    if (!world.airborne) {
+      jumpBuffer = 0;
+      jump();
     }
   }
 
@@ -851,6 +870,16 @@ canvas.addEventListener('pointerdown', (event) => {
   audio.unlock();
   pointerNdc.set((event.clientX / window.innerWidth) * 2 - 1, -(event.clientY / window.innerHeight) * 2 + 1);
 
+  if (event.pointerType === 'touch') {
+    touch = {
+      x: event.clientX,
+      y: event.clientY,
+      when: performance.now(),
+      id: event.pointerId,
+      screen: world.screen,
+    };
+  }
+
   if (world.screen === 'title') {
     const hit = countertop.pick(pointerNdc.x, pointerNdc.y, camera);
     if (hit === 'boat') {
@@ -878,7 +907,33 @@ canvas.addEventListener('pointerdown', (event) => {
     return;
   }
 
-  if (world.screen === 'play') tryParry();
+  if (world.screen === 'play' && event.pointerType !== 'touch') tryParry();
+});
+
+// Touch: swipe sideways to change lane, up to flutter, down to slide, short tap to parry.
+canvas.addEventListener('pointerup', (event) => {
+  if (!touch || event.pointerId !== touch.id) return;
+  const gesture = touch;
+  touch = null;
+  if (gesture.screen !== 'play' || world.screen !== 'play') return;
+
+  const dx = event.clientX - gesture.x;
+  const dy = event.clientY - gesture.y;
+  const held = performance.now() - gesture.when;
+
+  if (Math.abs(dx) > 38 && Math.abs(dx) > Math.abs(dy)) {
+    changeLane(dx > 0 ? 1 : -1);
+    return;
+  }
+  if (dy < -38) {
+    jump();
+    return;
+  }
+  if (dy > 38) {
+    slide();
+    return;
+  }
+  if (held < 280) tryParry();
 });
 
 window.addEventListener('resize', () => {

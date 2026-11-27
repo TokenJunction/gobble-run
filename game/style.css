@@ -861,3 +861,22 @@ body.overdrive::after {
     transform: translateY(3px);
   }
 }
+
+/* ---------- touch parity ---------- */
+
+.touch-hint {
+  display: none;
+  margin: 0.5rem 0 0;
+  font-size: 0.64rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(255, 208, 138, 0.72);
+}
+
+body.touch .touch-hint {
+  display: block;
+}
+
+body.touch .controls {
+  display: none;
+}
