@@ -880,3 +880,15 @@ body.touch .touch-hint {
 body.touch .controls {
   display: none;
 }
+
+/* A player who has asked for less motion gets less motion. */
+@media (prefers-reduced-motion: reduce) {
+  body.overdrive::after {
+    animation: none;
+    opacity: 0.25;
+  }
+
+  .callout {
+    animation-duration: 0.9s;
+  }
+}

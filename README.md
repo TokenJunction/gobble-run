@@ -75,7 +75,9 @@ mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 ```
 
 That copies `game/` and `screenshots/` into the output directory and writes `dossier.json`, the
-summary the judge reads.
+summary the judge reads. To check the three rules that are easy to break by accident — zero network
+calls, four 1280×720 screenshots under 256 KiB, and a byte-identical dossier across two builds —
+run `node verify-bounty.mjs`.
 
 ## How it is built
 

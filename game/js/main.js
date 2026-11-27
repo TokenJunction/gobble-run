@@ -127,6 +127,10 @@ function buzz(pattern) {
 
 let touch = null;
 let jumpBuffer = 0;
+const prefersReducedMotion =
+  typeof window.matchMedia === 'function' &&
+  window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const NO_SHAKE = { x: 0, y: 0, roll: 0 };
 
 // Phones get swipe controls and a line telling them so; the desktop poster stays as it was.
 if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) {
@@ -553,7 +557,7 @@ function updateCamera(dt) {
     camera.lookAt(chaseLook);
   }
 
-  const shake = feel.offset();
+  const shake = prefersReducedMotion ? NO_SHAKE : feel.offset();
   camera.position.x += shake.x;
   camera.position.y += shake.y;
   camera.rotation.z += shake.roll;
@@ -957,6 +961,31 @@ canvas.addEventListener('pointerup', (event) => {
     return;
   }
   if (held < 280) tryParry();
+});
+
+// A phone that takes the tab away, or the GPU reclaiming the canvas, must not leave a frozen black
+// frame: pause the run so it can be resumed, and let the browser restore the context.
+// The event is dispatched on the document, not the window.
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) return;
+  if (world.screen === 'play' || world.screen === 'draft') {
+    world.screen = 'paused';
+    hud.show('paused');
+    audio.bed(false);
+  }
+});
+
+canvas.addEventListener('webglcontextlost', (event) => {
+  event.preventDefault();
+  if (world.screen === 'play') {
+    world.screen = 'paused';
+    hud.show('paused');
+  }
+  hud.status('The browser took the graphics context back. It restores when you return.');
+});
+
+canvas.addEventListener('webglcontextrestored', () => {
+  hud.status('Graphics restored. Press P to run on.');
 });
 
 window.addEventListener('resize', () => {
