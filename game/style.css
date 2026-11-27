@@ -901,3 +901,17 @@ body.touch .controls {
   text-transform: uppercase;
   color: var(--gold);
 }
+
+/* The title prints its telemetry like a node readout. */
+.telemetry {
+  margin: 0.15rem 0 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.68rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: rgba(200, 214, 229, 0.62);
+}
+.telemetry b {
+  color: var(--ember, #ff5a1f);
+  font-weight: 600;
+}

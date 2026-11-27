@@ -472,7 +472,15 @@ function resolveDeflection(knife) {
   audio.parry(world.combo);
   buzz(result.outcome === 'perfect' ? 18 : 10);
   hud.callout(result.outcome === 'perfect' ? 'PERFECT DEFLECTION' : 'DEFLECTED', 'cyan');
-  if (result.outcome === 'perfect') hud.status('WHO TAUGHT HIM TO PARRY?!');
+  if (result.outcome === 'perfect') {
+    hud.status(
+      combat.combo >= 10
+        ? 'WHO TAUGHT A TURKEY TO PARRY?!'
+        : combat.combo >= 4
+          ? "YOU'RE RUINING THE REDUCTION!"
+          : 'GET BACK IN THE PAN!',
+    );
+  }
   if (particles) {
     const at = knife.body.translation();
     particles.burst(at.x, at.y, at.z, result.outcome === 'perfect' ? 26 : 14, 5.5, 4.5);
