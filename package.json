@@ -1,0 +1,11 @@
+{
+  "name": "gobble-run",
+  "version": "1.0.0",
+  "description": "A 3D turkey escape game in raw WebGL2: twelve hundred metres of Thanksgiving road, a farmer with a fork behind you, and the trees at the end.",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "start": "node serve.ts"
+  }
+}

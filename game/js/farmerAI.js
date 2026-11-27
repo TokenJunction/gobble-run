@@ -1,0 +1,175 @@
+// Chef Silas Crumb: the chase, its rubber band, and the tell before he throws. The AI is deliberately
+// simple and readable — he closes when you crash, falls back when you eat corn — because the player
+// has to be able to learn him in one run.
+
+import * as THREE from '../vendor/three.module.min.js';
+import { CHEF_RED, solid, TILES } from './palette.js';
+import { CHASE, SPAWN } from './storyMap.js';
+
+export function createChef(atlas) {
+  const root = new THREE.Group();
+  const body = new THREE.Group();
+  root.add(body);
+
+  const jacket = new THREE.MeshStandardMaterial({
+    color: CHEF_RED,
+    roughness: 0.78,
+    metalness: 0.03,
+  });
+  const apron = new THREE.MeshStandardMaterial({
+    map: atlas.tile(TILES.straw, 1, 1),
+    color: 0xf0e6d2,
+    roughness: 0.9,
+  });
+  const skin = solid(0xd9a074, { roughness: 0.85 });
+  const iron = new THREE.MeshStandardMaterial({
+    map: atlas.tile(TILES.steel, 1, 1),
+    color: 0xc6ccd6,
+    metalness: 0.32,
+    roughness: 0.38,
+  });
+
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.42, 0.72, 6, 12), jacket);
+  torso.position.y = 1.36;
+  torso.castShadow = true;
+  body.add(torso);
+
+  const shoulders = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.34, 0.44), jacket);
+  shoulders.position.y = 1.74;
+  shoulders.castShadow = true;
+  body.add(shoulders);
+
+  const belly = new THREE.Mesh(new THREE.SphereGeometry(0.42, 14, 12), apron);
+  belly.position.set(0, 1.16, 0.16);
+  belly.scale.set(0.95, 1.0, 0.7);
+  belly.castShadow = true;
+  body.add(belly);
+
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 16, 14), skin);
+  head.position.y = 2.06;
+  head.castShadow = true;
+  body.add(head);
+
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), solid(0xc98a5e, { roughness: 0.8 }));
+  nose.position.set(0, 2.03, 0.26);
+  body.add(nose);
+
+  const moustache = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.07, 0.08), solid(0x3a2a1e, { roughness: 0.9 }));
+  moustache.position.set(0, 1.94, 0.24);
+  body.add(moustache);
+
+  const toque = new THREE.Group();
+  toque.position.set(0, 2.3, 0);
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.14, 14), solid(0xf6efe2, { roughness: 0.85 }));
+  toque.add(band);
+  const puff = new THREE.Mesh(new THREE.SphereGeometry(0.36, 14, 12), solid(0xfbf6ea, { roughness: 0.9 }));
+  puff.position.y = 0.28;
+  puff.scale.set(1, 1.1, 1);
+  puff.castShadow = true;
+  toque.add(puff);
+  body.add(toque);
+
+  const arms = [-1, 1].map((side) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(side * 0.46, 1.72, 0);
+    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.44, 4, 8), jacket);
+    arm.position.y = -0.28;
+    pivot.add(arm);
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), skin);
+    hand.position.y = -0.56;
+    pivot.add(hand);
+    body.add(pivot);
+    return pivot;
+  });
+
+  const cleaver = new THREE.Group();
+  cleaver.position.set(0, -0.6, 0.06);
+  const blade = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.42, 0.035), iron);
+  blade.position.set(0.05, -0.12, 0);
+  blade.castShadow = true;
+  cleaver.add(blade);
+  const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.28, 8), solid(0x2f1c12, { roughness: 0.9 }));
+  grip.position.set(-0.16, 0.12, 0);
+  grip.rotation.z = 0.4;
+  cleaver.add(grip);
+  arms[1].add(cleaver);
+
+  const legs = [-1, 1].map((side) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(side * 0.18, 0.86, 0);
+    const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.13, 0.5, 4, 8), solid(0x2a2a33, { roughness: 0.9 }));
+    leg.position.y = -0.34;
+    pivot.add(leg);
+    body.add(pivot);
+    return pivot;
+  });
+
+  const hand = new THREE.Vector3();
+  let clock = 0;
+  let throwPose = 0;
+  let released = true;
+  let throwCooldown = SPAWN.thrownEvery;
+
+  /**
+   * Moves the chef to keep the gap, leans him in when he is close, and telegraphs a throw by raising
+   * the cleaver arm for a beat first. Returns true on the frame he lets a blade go.
+   */
+  function update(delta, state) {
+    clock += delta;
+    state.startGap ??= CHASE.startGap;
+
+    // He runs the left verge, just ahead of the camera, so the chase stays in shot: the gap meter
+    // carries the distance, and he creeps a little closer to the bird as it closes.
+    const target = state.kip;
+    const lane = target.x * 0.4 - 3.95;
+    root.position.x += (lane - root.position.x) * Math.min(1, delta * 3.4);
+    root.position.z = target.z + 0.85 + (state.gap - state.startGap) * 0.12;
+    root.position.y = 0;
+    root.rotation.y += (-1.15 - root.rotation.y) * Math.min(1, delta * 3);
+
+    const stride = 9 + Math.max(0, 10 - state.gap) * 1.4;
+    legs.forEach((leg, index) => {
+      leg.rotation.x = Math.sin(clock * stride + (index === 0 ? 0 : Math.PI)) * 0.7;
+    });
+    body.position.y = Math.abs(Math.sin(clock * stride)) * 0.06;
+    body.rotation.x = Math.max(0, 8 - state.gap) * 0.02;
+
+    arms[0].rotation.x = -0.75 + Math.sin(clock * stride + Math.PI) * 0.4;
+
+    throwCooldown -= delta;
+    throwPose = Math.max(0, throwPose - delta);
+
+    let letGo = false;
+    if (state.pressure > 0.45 && throwCooldown <= 0 && state.gap < 9) {
+      throwCooldown = SPAWN.thrownEvery;
+      throwPose = 0.34;
+      released = false;
+    }
+    if (throwPose > 0.12) {
+      arms[1].rotation.x = -2.2;
+    } else if (throwPose > 0) {
+      arms[1].rotation.x = -0.4;
+      if (!released) {
+        released = true;
+        letGo = true;
+      }
+    } else {
+      arms[1].rotation.x = -0.9 + Math.sin(clock * stride) * 0.35;
+    }
+
+    arms[1].getWorldPosition(hand);
+    hand.y -= 0.3;
+
+    return { letGo, hand };
+  }
+
+  function reset() {
+    root.position.set(0, 0, CHASE.startGap);
+    throwCooldown = SPAWN.thrownEvery;
+    throwPose = 0;
+    released = true;
+    clock = 0;
+  }
+
+  return { root, update, reset, handPosition: hand };
+}

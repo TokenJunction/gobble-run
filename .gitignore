@@ -1,0 +1,7 @@
+node_modules/
+out/
+out*/
+kit/
+shots/
+devserver.mjs
+*.tar.gz

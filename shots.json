@@ -1,0 +1,6 @@
+[
+  { "name": "01-cover-title.jpg", "query": "?shot=title" },
+  { "name": "02-kitchen-chase.jpg", "query": "?shot=play" },
+  { "name": "03-roasted.jpg", "query": "?shot=caught" },
+  { "name": "04-escaped.jpg", "query": "?shot=escaped" }
+]

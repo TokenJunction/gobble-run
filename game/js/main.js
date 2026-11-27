@@ -1,0 +1,922 @@
+// Fowl Protocol: Kitchen Zero — the run itself. Boot builds the world once, the loop is fixed-step
+// with a scaled clock (hitstop and slow motion are the same lever), and every subsystem is handed
+// the same small state object. Nothing in the frame path allocates.
+
+import * as THREE from '../vendor/three.module.min.js';
+import { createAtlas, createSky, MODES, TILES } from './palette.js';
+import { createPerfGovernor } from './perfGovernor.js';
+import { createFeel } from './feel.js';
+import { createAudio } from './audioSynth.js';
+import { ACTS, RUN, TURKEY, CHASE, SCORE, CAMERA, actAt, actIndexAt } from './storyMap.js';
+import { createLighting } from './lightingEngine.js';
+import { createPhysics } from './physicsWorld.js';
+import { createTurkey } from './turkeyRig.js';
+import { createChef } from './farmerAI.js';
+import { createSabotage } from './sabotageSystem.js';
+import { drawCards, createDraft } from './pantryDraft.js';
+import { createKillCam } from './killCamBuffer.js';
+import { createHud } from './diegeticHud.js';
+import { createCountertop, TEMPS } from './countertopCustomizer.js';
+
+window.addEventListener('error', (event) => {
+  window.__shotError = String((event.error && event.error.stack) || event.message);
+});
+window.addEventListener('unhandledrejection', (event) => {
+  window.__shotError = String((event.reason && event.reason.stack) || event.reason);
+});
+
+const canvas = document.getElementById('stage');
+const hud = createHud(document);
+const feel = createFeel();
+const audio = createAudio();
+const killCam = createKillCam(180);
+
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.28;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(ACTS[0].fog, ACTS[0].fogDensity);
+scene.background = new THREE.Color(ACTS[0].sky);
+
+const camera = new THREE.PerspectiveCamera(CAMERA.fov, 1, 0.1, 320);
+camera.position.set(0.8, 3.4, 5.6);
+camera.lookAt(0, 1.0, -6.4);
+
+const atlas = createAtlas(renderer);
+const governor = createPerfGovernor(renderer);
+
+const roadMaterial = new THREE.MeshStandardMaterial({
+  map: atlas.tile(TILES.wood, 3, 62),
+  roughness: 0.86,
+});
+const fieldMaterial = new THREE.MeshStandardMaterial({
+  color: 0xffffff,
+  roughness: 0.96,
+  emissive: 0x160e08,
+  emissiveIntensity: 1,
+});
+
+const road = new THREE.Mesh(new THREE.PlaneGeometry(7.6, 340), roadMaterial);
+road.rotation.x = -Math.PI / 2;
+road.position.set(0, 0.002, -150);
+road.receiveShadow = true;
+scene.add(road);
+
+fieldMaterial.map = atlas.tile(TILES.straw, 70, 110);
+const field = new THREE.Mesh(new THREE.PlaneGeometry(220, 340), fieldMaterial);
+field.rotation.x = -Math.PI / 2;
+field.position.set(0, -0.03, -150);
+field.receiveShadow = true;
+scene.add(field);
+
+const sky = createSky();
+scene.add(sky.mesh);
+const fieldColors = [0x8a5a38, 0x7d6a3a, 0x42425a];
+const skyGradients = {
+  0: ['#26101c', '#5a2620', '#8a4526'],
+  1: ['#1a2030', '#463a2a', '#7d5730'],
+  2: ['#070a16', '#161d33', '#332a44'],
+};
+
+const lighting = createLighting(scene);
+const kip = createTurkey(atlas);
+scene.add(kip.root);
+const chef = createChef(atlas);
+scene.add(chef.root);
+
+let sabotage = null;
+let countertop = null;
+let physics = null;
+
+const portal = new THREE.Group();
+const ring = new THREE.Mesh(
+  new THREE.TorusGeometry(3.1, 0.32, 12, 40),
+  new THREE.MeshStandardMaterial({ color: 0xffc46b, emissive: 0xff8a2a, emissiveIntensity: 2.2, roughness: 0.4 }),
+);
+portal.add(ring);
+const veil = new THREE.Mesh(
+  new THREE.CircleGeometry(3.0, 40),
+  new THREE.MeshBasicMaterial({ color: 0xffe6b8, transparent: true, opacity: 0.55 }),
+);
+portal.add(veil);
+portal.visible = false;
+scene.add(portal);
+
+const world = {
+  screen: 'title',
+  distance: 0,
+  speed: RUN.startSpeed,
+  lane: 1,
+  x: 0,
+  y: 0,
+  vy: 0,
+  airborne: false,
+  sliding: false,
+  slideT: 0,
+  dashT: 0,
+  dashCd: 0,
+  gap: CHASE.startGap,
+  lives: RUN.lives,
+  score: 0,
+  corn: 0,
+  parries: 0,
+  gobbles: 0,
+  near: 0,
+  combo: 1,
+  invuln: 0,
+  parriedFlash: 0,
+  act: 0,
+  time: 0,
+  settings: TEMPS[1],
+  escaped: false,
+  best: 0,
+};
+
+const mods = {
+  extraLife: 0,
+  cornValue: 1,
+  cornGap: 1,
+  parrySpread: 1,
+  dashCooldown: 1,
+  mercy: 0,
+  laneEase: 1,
+};
+const taken = [];
+
+const pointer = new THREE.Vector2(0, 0);
+const pointerNdc = new THREE.Vector2(0, 0);
+const scratch = new THREE.Vector3();
+let clock = 0;
+let dyingTimer = 0;
+let replayT = 0;
+let last = performance.now();
+let running = false;
+let simulating = false;
+
+const draft = createDraft(document);
+const photoTag = document.createElement('div');
+photoTag.textContent = 'PHOTO MODE · P to run on';
+photoTag.style.cssText =
+  'position:fixed;left:50%;bottom:1.4rem;transform:translateX(-50%);font:0.7rem/1 ui-monospace,monospace;' +
+  'letter-spacing:0.28em;text-transform:uppercase;color:#ffd08a;opacity:0;transition:opacity 0.3s;pointer-events:none;z-index:30';
+document.body.append(photoTag);
+
+function fileHref(name) {
+  return name;
+}
+
+/* ------------------------------------------------------------------ world setup */
+
+function applyAct(index) {
+  const act = ACTS[index];
+  scene.fog.color.setHex(act.fog);
+  scene.fog.density = act.fogDensity;
+  scene.background.setHex(act.sky);
+  fieldMaterial.color.setHex(fieldColors[index] ?? fieldColors[0]);
+  const gradient = skyGradients[index] ?? skyGradients[0];
+  sky.paint(gradient[0], gradient[1], gradient[2]);
+  roadMaterial.map = atlas.tile(TILES[act.floor], 3, 62);
+  roadMaterial.needsUpdate = true;
+  lighting.apply(countertop ? countertop.mode : 'hearth', act);
+  if (sabotage) sabotage.setAct(index);
+}
+
+function resetWorld() {
+  world.distance = 0;
+  world.speed = RUN.startSpeed;
+  world.lane = 1;
+  world.x = 0;
+  world.y = 0;
+  world.vy = 0;
+  world.airborne = false;
+  world.sliding = false;
+  world.slideT = 0;
+  world.dashT = 0;
+  world.dashCd = 0;
+  world.gap = CHASE.startGap;
+  world.lives = RUN.lives;
+  world.score = 0;
+  world.corn = 0;
+  world.parries = 0;
+  world.gobbles = 0;
+  world.near = 0;
+  world.combo = 1;
+  world.invuln = 0;
+  world.parriedFlash = 0;
+  world.act = 0;
+  world.time = 0;
+  world.escaped = false;
+  world.settings = countertop ? countertop.settings : TEMPS[1];
+
+  mods.extraLife = 0;
+  mods.cornValue = 1;
+  mods.cornGap = 1;
+  mods.parrySpread = 1;
+  mods.dashCooldown = 1;
+  mods.mercy = 0;
+  mods.laneEase = 1;
+  taken.length = 0;
+
+  if (sabotage) sabotage.reset(0);
+  if (physics) {
+    physics.knives.slice().forEach((knife) => physics.removeKnife(knife));
+  }
+  chef.reset();
+  killCam.reset();
+  feel.reset();
+  audio.resetParryScale();
+  applyAct(0);
+}
+
+function startRun() {
+  resetWorld();
+  world.screen = 'play';
+  hud.show('play');
+  countertop.group.visible = false;
+  chef.root.visible = true;
+  audio.unlock();
+  audio.bed(true);
+  feel.setSlowmo(1);
+  hud.status('Run for the trees');
+}
+
+/* ------------------------------------------------------------------ actions */
+
+function jump() {
+  if (world.airborne) return;
+  world.airborne = true;
+  world.vy = TURKEY.jump;
+  world.sliding = false;
+  world.slideT = 0;
+}
+
+function slide() {
+  if (world.sliding) return;
+  world.sliding = true;
+  world.slideT = TURKEY.slideTime;
+  if (world.airborne) {
+    world.vy = Math.min(world.vy, -6);
+  }
+}
+
+function dash() {
+  if (world.dashCd > 0) return;
+  world.dashT = RUN.dashTime;
+  world.dashCd = RUN.dashCooldown * mods.dashCooldown;
+  audio.dash();
+  feel.punch(0.02, 0.06);
+}
+
+function gobble() {
+  world.gobbles += 1;
+  world.score += SCORE.gobble;
+  world.gap = Math.min(14, world.gap + CHASE.gobbleGap);
+  audio.gobble();
+  hud.status('War gobble! +150');
+}
+
+function changeLane(direction) {
+  const next = Math.max(0, Math.min(2, world.lane + direction));
+  if (next === world.lane) return;
+  world.lane = next;
+}
+
+function takeHit() {
+  if (world.invuln > 0 || world.screen !== 'play') return;
+  world.lives -= 1;
+  world.invuln = RUN.invulnerable;
+  world.gap -= CHASE.hitGap;
+  world.combo = 1;
+  world.parriedFlash = 0;
+  feel.punch(0.07, 0.36);
+  audio.hit();
+  hud.status('Hit!');
+  if (world.lives <= 0) die();
+}
+
+/** Hooks a blade out of the air: the ring, the bell, the hitstop, and the chef's face. */
+function parryKnife(knife) {
+  const direction = scratch.set(knife.body.translation().x - world.x, 6, -12).normalize();
+  physics.parryKnife(knife, { x: direction.x * 14, y: 9, z: -16 });
+  world.parries += 1;
+  world.combo = Math.min(9, world.combo + 1);
+  world.score += SCORE.parry * world.combo;
+  world.gap = Math.min(14, world.gap + 0.5);
+  world.parriedFlash = 1;
+  feel.punch(0.04, 0.2);
+  audio.parry(world.combo);
+  hud.status('Blade-bounce!');
+}
+
+function tryParry() {
+  if (!physics || world.screen !== 'play') return;
+  let best = null;
+  let bestDistance = Infinity;
+  for (const knife of physics.knives) {
+    if (!knife.alive || knife.parried) continue;
+    const t = knife.body.translation();
+    const away = Math.hypot(t.x - world.x, t.z);
+    if (away > 5.5) continue;
+    const projected = scratch.set(t.x, t.y, t.z).project(camera);
+    const screenGap = Math.hypot(projected.x - pointerNdc.x, projected.y - pointerNdc.y);
+    const reach = 0.55 * mods.parrySpread;
+    if (screenGap < reach && screenGap < bestDistance) {
+      bestDistance = screenGap;
+      best = knife;
+    }
+  }
+  if (best) parryKnife(best);
+}
+
+/* ------------------------------------------------------------------ chase and hazards */
+
+function onHazard(kind) {
+  if (kind === 'corn') {
+    world.corn += 1;
+    world.score += SCORE.corn * mods.cornValue;
+    world.gap = Math.min(14, world.gap + CHASE.cornGap * mods.cornGap);
+    audio.pickup();
+    return;
+  }
+  if (kind === 'near') {
+    world.near += 1;
+    world.score += SCORE.nearMiss;
+    return;
+  }
+  if (kind === 'hit') takeHit();
+}
+
+function die() {
+  if (world.screen !== 'play') return;
+  world.screen = 'dying';
+  world.escaped = false;
+  dyingTimer = 0;
+  replayT = 0;
+  killCam.capture();
+  feel.setSlowmo(0.35, 5);
+  audio.fanfare(false);
+  hud.show('none');
+  audio.bed(false);
+}
+
+function escapeWin() {
+  if (world.screen !== 'play') return;
+  world.screen = 'dying';
+  world.escaped = true;
+  dyingTimer = 0;
+  replayT = 0;
+  killCam.capture();
+  feel.setSlowmo(0.4, 4);
+  audio.fanfare(true);
+  hud.show('none');
+  audio.bed(false);
+  portal.visible = false;
+}
+
+function finishRun() {
+  world.screen = 'over';
+  feel.setSlowmo(1, 8);
+  const best = Math.max(world.best, Math.floor(world.score));
+  world.best = best;
+  try {
+    const stored = Number(localStorage.getItem('fowl-protocol-best') ?? 0);
+    if (best > stored) localStorage.setItem('fowl-protocol-best', String(best));
+    world.best = Math.max(best, stored);
+  } catch {
+    world.best = best;
+  }
+  hud.report(world, world.escaped, world.best);
+  hud.show('over');
+  photoTag.style.opacity = '0';
+}
+
+/* ------------------------------------------------------------------ frame */
+
+function updateCamera(dt) {
+  if (world.screen === 'title') {
+    camera.position.lerp(scratch.set(1.7, 2.6, 4.2), Math.min(1, dt * 3));
+    camera.lookAt(1.7, 1.0, -5.6);
+    return;
+  }
+  if (world.screen === 'dying') {
+    const side = scratch.set(world.x + 4.6, 2.5, 6.2);
+    camera.position.lerp(side, Math.min(1, dt * 2.2));
+    camera.lookAt(world.x - 0.4, 1.15, -1.2);
+    return;
+  }
+  const targetX = world.x * 0.55;
+  camera.position.lerp(
+    scratch.set(targetX, CAMERA.height + world.y * 0.42, CAMERA.back),
+    Math.min(1, dt * 5.5),
+  );
+  const shake = feel.offset();
+  camera.position.x += shake.x;
+  camera.position.y += shake.y;
+  camera.lookAt(world.x * 0.72, CAMERA.lookHeight + world.y * 0.6, CAMERA.lookAhead);
+  camera.rotation.z += shake.roll;
+}
+
+function playUpdate(dt) {
+  world.time += dt;
+
+  const dashFactor = world.dashT > 0 ? RUN.dashBoost : 1;
+  const ramp = Math.min(RUN.maxSpeed, RUN.startSpeed + world.distance * 0.0132);
+  world.speed = ramp * dashFactor * world.settings.speed;
+  world.distance += world.speed * dt;
+  world.score += world.speed * dt * SCORE.perMetre;
+
+  world.gap -= CHASE.decay * dt;
+  world.gap = Math.min(14, world.gap);
+
+  const targetX = RUN.lanes[world.lane];
+  world.x += (targetX - world.x) * Math.min(1, dt * RUN.laneEase * mods.laneEase);
+
+  if (world.airborne) {
+    world.vy += TURKEY.gravity * dt;
+    world.y += world.vy * dt;
+    if (world.y <= 0) {
+      world.y = 0;
+      world.vy = 0;
+      world.airborne = false;
+    }
+  }
+
+  if (world.slideT > 0) {
+    world.slideT -= dt;
+    if (world.slideT <= 0) world.sliding = false;
+  }
+  if (world.dashT > 0) world.dashT -= dt;
+  if (world.dashCd > 0) world.dashCd -= dt;
+  if (world.invuln > 0) world.invuln -= dt;
+
+  kip.root.position.set(world.x, world.y, 0);
+  kip.root.rotation.y = (RUN.lanes[world.lane] - world.x) * 0.12;
+  kip.update(dt, {
+    airborne: world.airborne,
+    sliding: world.sliding,
+    dashing: world.dashT > 0,
+    speed: world.speed,
+    parried: world.parriedFlash > 0,
+  });
+  world.parriedFlash = 0;
+
+  sabotage.update(
+    dt,
+    world.distance,
+    world.speed,
+    { x: world.x, y: world.y, z: 0, sliding: world.sliding, lane: world.lane },
+    onHazard,
+  );
+
+  if (physics) {
+    const contacts = physics.step(dt, { x: world.x, y: world.y, z: 0 }, 0.72);
+    for (const contact of contacts) {
+      if (contact.kind === 'knife' && !contact.knife.parried) {
+        physics.removeKnife(contact.knife);
+        takeHit();
+        break;
+      }
+    }
+  }
+
+  const chefOut = chef.update(dt, {
+    kip: { x: world.x, z: 0 },
+    gap: world.gap,
+    pressure: 1 - Math.min(1, world.gap / 9),
+  });
+  if (chefOut.letGo && physics) {
+    physics.throwKnife(
+      scratch.set(chefOut.hand.x, chefOut.hand.y, chefOut.hand.z).clone(),
+      new THREE.Vector3(world.x, world.y + 0.95, 0),
+      25 + Math.random() * 6,
+    );
+    audio.whoosh();
+  }
+
+  if (world.gap <= CHASE.caughtAt) {
+    die();
+    return;
+  }
+  if (world.distance >= RUN.escapeMetres) {
+    escapeWin();
+    return;
+  }
+
+  const nextAct = ACTS[actIndexAt(world.distance) + 1];
+  if (nextAct && world.distance >= nextAct.start && world.act < actIndexAt(world.distance)) {
+    openDraft(actIndexAt(world.distance));
+  }
+
+  portal.visible = world.distance > 1030;
+  if (portal.visible) {
+    portal.position.set(0, 2.6, -(RUN.escapeMetres - world.distance));
+    ring.rotation.z = world.time * 0.6;
+    veil.material.opacity = 0.35 + Math.sin(world.time * 6) * 0.15;
+    lighting.setPortal(portal.position, true);
+  } else {
+    lighting.setPortal(portal.position, false);
+  }
+
+  const ovens = sabotage.nearestOvens(0);
+  lighting.follow(scratch.set(world.x, 0, 0), ovens);
+
+  roadMaterial.map.offset.y = -world.distance * 0.15;
+
+  world.score = Math.max(world.score, 0);
+  if (!simulating) hud.update(world, actAt(world.distance).name);
+
+  killCam.push(world.x, world.y, 0, chef.root.position.x, chef.root.position.z, world.gap, world.speed, 0);
+}
+
+function openDraft(nextIndex) {
+  world.screen = 'draft';
+  feel.setSlowmo(0.12, 6);
+  audio.bed(false);
+  const cards = drawCards(taken);
+  draft.show(cards, (card) => applyCard(card, nextIndex));
+}
+
+/** Applies a drafted card and drops back into the run at the next act. */
+function applyCard(card, nextIndex) {
+  taken.push(card.id);
+  card.apply(mods);
+  if (card.id === 'featherweight') world.lives = Math.min(RUN.lives + mods.extraLife, world.lives + 1);
+  world.gap = Math.min(14, world.gap + 3 + mods.mercy);
+  world.act = nextIndex;
+  applyAct(nextIndex);
+  audio.bed(true);
+  feel.setSlowmo(1, 5);
+  world.screen = 'play';
+  hud.show('play');
+  hud.status('Pantry Protocol: ' + card.name);
+}
+
+function dyingUpdate(raw) {
+  dyingTimer += raw;
+  replayT = Math.min(1, dyingTimer / 1.6);
+  const sample = killCam.sample(replayT);
+  kip.root.position.set(sample.kipX, sample.kipY, sample.kipZ);
+  chef.root.position.set(sample.chefX, 0, sample.chefZ);
+  if (dyingTimer > 1.55) finishRun();
+}
+
+function frame(now) {
+  const raw = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  governor.update(raw);
+
+  if (world.screen === 'play') {
+    const dt = feel.update(raw);
+    if (dt > 0) playUpdate(dt);
+  } else if (world.screen === 'dying') {
+    feel.update(raw);
+    dyingUpdate(raw);
+  } else if (world.screen === 'title') {
+    clock += raw;
+    kip.root.position.set(1.7, 0, -5.2);
+    kip.update(raw, { airborne: false, sliding: false, dashing: false, speed: 6 });
+    countertop.update(raw, clock);
+    lighting.follow(scratch.set(0, 0, -5), []);
+    hud.update(world, ACTS[0].name);
+  } else if (world.screen === 'draft') {
+    clock += raw;
+    feel.update(raw);
+    countertop.update(raw, clock);
+  } else if (world.screen === 'paused') {
+    feel.update(raw);
+  }
+
+  if (world.screen !== 'paused') updateCamera(world.screen === 'title' ? 0.016 : raw);
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+
+/* ------------------------------------------------------------------ input */
+
+const keymap = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right' };
+
+window.addEventListener('keydown', (event) => {
+  if (event.repeat) {
+    if (['Space', 'ArrowUp', 'ArrowDown'].includes(event.code)) event.preventDefault();
+    return;
+  }
+
+  if (draft.isOpen) {
+    if (draft.handleKey(event)) {
+      event.preventDefault();
+      return;
+    }
+  }
+
+  if (event.code === 'KeyM') {
+    audio.toggle();
+    return;
+  }
+
+  if (event.code === 'KeyP') {
+    if (world.screen === 'play') {
+      world.screen = 'paused';
+      hud.show('none');
+      photoTag.style.opacity = '1';
+    } else if (world.screen === 'paused') {
+      world.screen = 'play';
+      hud.show('play');
+      photoTag.style.opacity = '0';
+    }
+    event.preventDefault();
+    return;
+  }
+
+  if (world.screen === 'title') {
+    if (event.code === 'Space' || event.code === 'Enter') {
+      event.preventDefault();
+      startRun();
+    }
+    if (event.code === 'KeyB') {
+      countertop.cycleTemp();
+      hud.titleStats(world.best, `${countertop.settings.label} · ${MODES[countertop.mode].name}`);
+    }
+    if (event.code === 'KeyV') {
+      countertop.toggleMode();
+      applyAct(world.act);
+      hud.titleStats(world.best, `${countertop.settings.label} · ${MODES[countertop.mode].name}`);
+    }
+    return;
+  }
+
+  if (world.screen === 'over') {
+    if (event.code === 'KeyR' || event.code === 'Space' || event.code === 'Enter') {
+      event.preventDefault();
+      audio.unlock();
+      startRun();
+    }
+    return;
+  }
+
+  if (world.screen !== 'play') return;
+
+  const action = keymap[event.code];
+  if (action === 'left') {
+    changeLane(-1);
+    event.preventDefault();
+    return;
+  }
+  if (action === 'right') {
+    changeLane(1);
+    event.preventDefault();
+    return;
+  }
+  if (event.code === 'Space' || event.code === 'ArrowUp' || event.code === 'KeyW') {
+    jump();
+    event.preventDefault();
+    return;
+  }
+  if (event.code === 'ArrowDown' || event.code === 'KeyS') {
+    slide();
+    event.preventDefault();
+    return;
+  }
+  if (event.code === 'ShiftLeft' || event.code === 'ShiftRight') {
+    dash();
+    return;
+  }
+  if (event.code === 'KeyG') {
+    gobble();
+  }
+});
+
+canvas.addEventListener('pointermove', (event) => {
+  pointerNdc.set((event.clientX / window.innerWidth) * 2 - 1, -(event.clientY / window.innerHeight) * 2 + 1);
+});
+
+canvas.addEventListener('pointerdown', (event) => {
+  audio.unlock();
+  pointerNdc.set((event.clientX / window.innerWidth) * 2 - 1, -(event.clientY / window.innerHeight) * 2 + 1);
+
+  if (world.screen === 'title') {
+    const hit = countertop.pick(pointerNdc.x, pointerNdc.y, camera);
+    if (hit === 'dial') {
+      countertop.cycleTemp();
+      hud.titleStats(world.best, `${countertop.settings.label} · ${MODES[countertop.mode].name}`);
+      return;
+    }
+    if (hit === 'prism') {
+      countertop.toggleMode();
+      applyAct(world.act);
+      hud.titleStats(world.best, `${countertop.settings.label} · ${MODES[countertop.mode].name}`);
+      return;
+    }
+    startRun();
+    return;
+  }
+
+  if (world.screen === 'over') {
+    startRun();
+    return;
+  }
+
+  if (world.screen === 'play') tryParry();
+});
+
+window.addEventListener('resize', () => {
+  const width = window.innerWidth;
+  const height = window.innerHeight;
+  camera.aspect = width / height;
+  camera.updateProjectionMatrix();
+  renderer.setSize(width, height, false);
+});
+
+/* ------------------------------------------------------------------ boot and shots */
+
+function readBest() {
+  try {
+    return Number(localStorage.getItem('fowl-protocol-best') ?? 0) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+// A tiny autopilot for the staged screenshots: it reads the same hazards the player does and does
+// what a good player would, so the captures show the real game at real distances.
+function autopilot() {
+  let threat = null;
+  for (const item of sabotage.items) {
+    if (!item.alive || item.scenery || item.kind === 'corn') continue;
+    if (item.z > -3 || item.z < -30) continue;
+    if (item.lane !== world.lane) continue;
+    if (!threat || item.z > threat.z) threat = item;
+  }
+  if (threat) {
+    if (threat.kind === 'hay') jump();
+    else if (threat.kind === 'low') slide();
+    else {
+      const free = [0, 1, 2].filter((lane) => {
+        return !sabotage.items.some(
+          (item) => item.alive && !item.scenery && item.kind !== 'corn' && item.lane === lane && Math.abs(item.z - threat.z) < 3,
+        );
+      });
+      if (free.length) world.lane = free[0];
+    }
+  }
+  if (world.dashCd <= 0 && world.gap < 4) dash();
+  if (world.gap < 5.5 && world.gobbles < 2) gobble();
+}
+
+function simulate(seconds, drive = true) {
+  const step = 1 / 60;
+  simulating = true;
+  audio.silence(true);
+  let remaining = seconds;
+  while (remaining > 0 && world.screen === 'play') {
+    if (drive) autopilot();
+    playUpdate(step);
+    if (world.screen === 'draft') {
+      // A staged run takes the first card offered rather than waiting on a click.
+      draft.hide();
+      applyCard(drawCards(taken)[0], world.act + 1);
+    }
+    remaining -= step;
+  }
+  simulating = false;
+  audio.silence(false);
+  if (world.screen === 'dying') {
+    dyingTimer = 2;
+    finishRun();
+  }
+}
+
+async function boot() {
+  try {
+    physics = await createPhysics();
+  } catch (error) {
+    hud.error('Physics failed to start. This browser needs WebAssembly.');
+    throw error;
+  }
+
+  sabotage = createSabotage(scene, atlas, physics);
+  countertop = createCountertop(scene, atlas);
+  world.best = readBest();
+
+  applyAct(0);
+  hud.titleStats(world.best, `${countertop.settings.label} · ${MODES[countertop.mode].name}`);
+  hud.show('title');
+  hud.update(world, ACTS[0].name);
+  countertop.update(0, 0);
+
+  const params = new URLSearchParams(window.location.search);
+  const shot = params.get('shot');
+
+  renderer.setSize(window.innerWidth, window.innerHeight, false);
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+
+  await renderer.compileAsync(scene, camera);
+
+  if (shot) {
+    try {
+      stageShot(shot);
+    } catch (error) {
+      window.__shotError = String((error && error.stack) || error);
+      hud.error('The staged run failed: ' + ((error && error.message) || error));
+    }
+    return;
+  }
+
+  hud.ready();
+  running = true;
+  last = performance.now();
+  requestAnimationFrame(frame);
+}
+
+/**
+ * The play capture is composed, not stumbled into: the hazards go where the frame needs them, then
+ * the physics is stepped so a thrown blade sits in the air beside the bird.
+ */
+function showcase() {
+  startRun();
+  world.distance = 187;
+  world.score = 214;
+  world.gap = 7.4;
+  world.corn = 4;
+  world.combo = 2;
+  world.lane = 1;
+  world.x = 0;
+
+  sabotage.reset(world.distance);
+  sabotage.spawnObstacle('oven', 2, -11);
+  sabotage.spawnObstacle('hay', 0, -16);
+  sabotage.spawnObstacle('low', 1, -9.5);
+  for (let index = 0; index < 4; index += 1) sabotage.spawnCorn(0, -8.4 - index * 1.7);
+  sabotage.spawnScenery(-1, -13);
+  sabotage.spawnScenery(1, -19);
+  sabotage.spawnScenery(-1, -27);
+  sabotage.spawnScenery(1, -7);
+
+  physics.throwKnife(new THREE.Vector3(-1.1, 1.95, -15), new THREE.Vector3(0, 1.2, 0), 22);
+  for (let index = 0; index < 12; index += 1) {
+    physics.step(1 / 60, { x: 0, y: 0, z: 0 }, 0.72);
+  }
+
+  world.y = 0.74;
+  world.airborne = true;
+  sabotage.update(0, world.distance, 0, { x: 0, y: world.y, z: 0, sliding: false, lane: 1 }, () => {});
+
+  for (let index = 0; index < 60; index += 1) {
+    chef.update(1 / 30, { kip: { x: 0, z: 0 }, gap: world.gap, pressure: 0.2 });
+  }
+
+  kip.root.position.set(0, world.y, 0);
+  kip.update(0.016, { airborne: true, sliding: false, dashing: false, speed: 21, parried: true });
+  hud.update(world, actAt(world.distance).name);
+}
+
+function stageShot(name) {
+  hud.ready();
+  if (name === 'title') {
+    world.screen = 'title';
+    hud.show('title');
+    chef.root.visible = false;
+    kip.root.position.set(1.7, 0, -5.2);
+    countertop.update(0.016, 1.2);
+    camera.position.set(1.7, 2.6, 4.2);
+    camera.lookAt(1.7, 1.0, -5.6);
+  } else {
+    startRun();
+    if (name === 'caught') {
+      simulate(42, false);
+    } else if (name === 'escaped') {
+      world.distance = RUN.escapeMetres - 70;
+      world.gap = 6.5;
+      simulate(7);
+    } else {
+      showcase();
+    }
+  }
+
+  if (name === 'title') {
+    kip.update(0.016, { airborne: false, sliding: false, dashing: false, speed: 6 });
+    lighting.follow(scratch.set(0, 0, -5), []);
+  } else {
+    hud.update(world, actAt(world.distance).name);
+    const close = world.screen === 'over';
+    camera.position.set(
+      world.x * 0.55,
+      close ? CAMERA.height + 1.1 : CAMERA.height,
+      close ? CAMERA.back + 2.6 : CAMERA.back,
+    );
+    camera.lookAt(world.x * 0.72, close ? 1.1 : CAMERA.lookHeight, close ? CAMERA.lookAhead + 1 : CAMERA.lookAhead);
+    lighting.follow(scratch.set(world.x, 0, 0), sabotage.nearestOvens(0));
+  }
+
+  renderer.render(scene, camera);
+  window.__shotReady = true;
+  running = false;
+}
+
+boot();
+
+export { world, renderer };
