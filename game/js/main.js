@@ -114,6 +114,17 @@ const chaseLook = new THREE.Vector3();
 const lookTmp = new THREE.Vector3();
 const pointerScreen = { x: window.innerWidth * 0.5, y: window.innerHeight * 0.45 };
 const combat = new CombatMomentumController();
+
+/** Phones buzz; desktops silently ignore it. */
+function buzz(pattern) {
+  if (typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') return;
+  try {
+    navigator.vibrate(pattern);
+  } catch {
+    // Unsupported or blocked by the browser: the game does not care.
+  }
+}
+
 let touch = null;
 let jumpBuffer = 0;
 
@@ -405,6 +416,7 @@ function resolveDeflection(knife) {
 
   feel.punch(result.outcome === 'perfect' ? 0.038 : 0.02, result.outcome === 'perfect' ? 0.3 : 0.16);
   audio.parry(world.combo);
+  buzz(result.outcome === 'perfect' ? 18 : 10);
   hud.callout(result.outcome === 'perfect' ? 'PERFECT DEFLECTION' : 'DEFLECTED', 'cyan');
   if (particles) {
     const at = knife.body.translation();
@@ -589,6 +601,7 @@ function playUpdate(dt) {
     combat.startOverdrive();
     hud.callout('OVERDRIVE', 'red');
     audio.parry(9);
+    buzz([20, 30, 40]);
   }
   combat.step(dt);
   if (combat.parryArmed) {
@@ -1174,4 +1187,4 @@ function stageShot(name) {
 
 boot();
 
-export { world, renderer, camera, combat, physics };
+export { world, renderer, camera, combat, physics, kip };

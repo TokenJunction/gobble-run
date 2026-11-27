@@ -117,6 +117,9 @@ export function createTurkey(atlas) {
 
   let clock = 0;
   let flashLife = 0;
+  let wasAirborne = false;
+  let squash = 0;
+  let squashAge = 1;
 
   /**
    * Animates the rig. `state` carries what the run knows: airborne, sliding, dashing, the current
@@ -143,10 +146,25 @@ export function createTurkey(atlas) {
     tail.rotation.z = Math.sin(clock * 3.2) * 0.06;
     wattle.rotation.x = Math.sin(clock * 9) * 0.25;
 
+    // Squash and stretch: the body compresses on the landing frame and stretches on the takeoff one,
+    // which is most of why a jump reads as weight instead of a teleport.
+    if (state.airborne !== wasAirborne) {
+      squash = state.airborne ? 1 : -1;
+      squashAge = 0;
+      wasAirborne = state.airborne;
+    }
+    // Measured from the event, not from frames left, so a slow frame cannot swallow the pop.
+    const hold = Math.max(0, 1 - squashAge / 0.1);
+    squashAge += delta;
+    const stretchY = 1 + squash * 0.14 * hold;
+    const stretchXZ = 1 - squash * 0.09 * hold;
+
     const slide = state.sliding ? 1 : 0;
     body.rotation.x += (-slide * 0.55 - body.rotation.x) * Math.min(1, delta * 12);
     body.position.z = slide * 0.18;
-    body.scale.y += (1 - slide * 0.28 - body.scale.y) * Math.min(1, delta * 12);
+    body.scale.y += ((1 - slide * 0.28) * stretchY - body.scale.y) * Math.min(1, delta * 18);
+    body.scale.x += (stretchXZ - body.scale.x) * Math.min(1, delta * 18);
+    body.scale.z += (stretchXZ - body.scale.z) * Math.min(1, delta * 18);
 
     if (state.parried) {
       flashLife = 0.26;
