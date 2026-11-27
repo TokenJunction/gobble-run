@@ -89,7 +89,9 @@ export const SPAWN = {
   rowGapMin: 17,
   rowGapMax: 25,
   horizon: -85,
-  despawn: 14,
+  // Recycle a prop once it is this far behind Kip. The camera sits about six metres back and looks
+  // forward, so anything past eight is already out of frame and only costs a matrix write.
+  despawn: 8,
   ovenChance: 0.42,
   hayChance: 0.3,
   lowKnifeChance: 0.28,
