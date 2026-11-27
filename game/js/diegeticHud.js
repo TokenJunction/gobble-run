@@ -15,6 +15,8 @@ export function createHud(document) {
     vignette: document.getElementById('heat-vignette'),
     reticle: document.getElementById('reticle'),
     combo: document.getElementById('hud-combo'),
+    rank: document.getElementById('hud-rank'),
+    heatMeter: document.getElementById('hud-heat-fill'),
     dash: document.getElementById('hud-dash'),
     parry: document.getElementById('hud-parry'),
     title: document.getElementById('title'),
@@ -129,6 +131,16 @@ export function createHud(document) {
     el.overNear.textContent = `${state.near} near misses`;
   }
 
+  /** Style rank, heat, and the overdrive pulse that comes with a full one. */
+  function combatState(rank, heat, overdrive) {
+    set(el.rank, 'rank', rank);
+    if (el.rank.dataset.rank !== rank) el.rank.dataset.rank = rank;
+    if (el.heatMeter) el.heatMeter.style.width = `${Math.max(0, Math.min(100, Math.round(heat)))}%`;
+    if (document.body.classList.contains('overdrive') !== !!overdrive) {
+      document.body.classList.toggle('overdrive', !!overdrive);
+    }
+  }
+
   /** Pops a line of text over the game: KNIFE DEFLECTED +120, CLOSE SHAVE +15, and so on. */
   function callout(text, tone = 'gold') {
     const node = calloutNodes[calloutCursor % calloutNodes.length];
@@ -165,5 +177,18 @@ export function createHud(document) {
     el.status.textContent = message;
   }
 
-  return { update, show, titleStats, report, ready, error, status, callout, clearCallouts, aim, el };
+  return {
+    update,
+    show,
+    titleStats,
+    report,
+    ready,
+    error,
+    status,
+    callout,
+    clearCallouts,
+    aim,
+    combat: combatState,
+    el,
+  };
 }

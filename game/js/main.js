@@ -19,6 +19,7 @@ import { createHud } from './diegeticHud.js';
 import { createCountertop, TEMPS } from './countertopCustomizer.js';
 import { createCustomization } from './customization.js';
 import { createParticles } from './particles.js';
+import { CombatMomentumController } from './combatMomentum.js';
 
 window.addEventListener('error', (event) => {
   window.__shotError = String((event.error && event.error.stack) || event.message);
@@ -111,6 +112,7 @@ const swoopLook = new THREE.Vector3();
 const chaseLook = new THREE.Vector3();
 const lookTmp = new THREE.Vector3();
 const pointerScreen = { x: window.innerWidth * 0.5, y: window.innerHeight * 0.45 };
+const combat = new CombatMomentumController();
 
 const portal = new THREE.Group();
 const ring = new THREE.Mesh(
@@ -243,6 +245,7 @@ function resetWorld() {
 
   Object.assign(mods, BASE_MODS);
   custom.apply(mods);
+  combat.reset();
   taken.length = 0;
   if (sabotage) sabotage.setTuning({ rowGapScale: mods.rowGapScale });
   hud.clearCallouts();
@@ -331,40 +334,80 @@ function takeHit() {
   if (world.lives <= 0) die();
 }
 
-/** Hooks a blade out of the air: the ring, the bell, the hitstop, and the chef's face. */
-function parryKnife(knife) {
-  const direction = scratch.set(knife.body.translation().x - world.x, 6, -12).normalize();
-  physics.parryKnife(knife, { x: direction.x * 14, y: 9, z: -16 });
-  world.parries += 1;
-  world.combo = Math.min(9, world.combo + 1);
-  world.score += SCORE.parry * world.combo;
-  world.gap = Math.min(14, world.gap + 0.5);
-  world.parriedFlash = 1;
-  if (mods.parryStun) world.gap = Math.min(14, world.gap + 1.1);
-  feel.punch(0.04, 0.2);
-  audio.parry(world.combo);
-  hud.callout(`KNIFE DEFLECTED +${SCORE.parry * world.combo}`, 'cyan');
-  if (particles) particles.burst(knife.body.translation().x, 1.4, 0, 12, 3.6, 3);
+/** Where the reticle points, in world space, kept up-range so a deflection leaves Kip. */
+function aimDirection() {
+  const dir = new THREE.Vector3(pointerNdc.x, pointerNdc.y, 0.5)
+    .unproject(camera)
+    .sub(camera.position)
+    .normalize();
+  dir.z = Math.min(-0.2, dir.z);
+  return dir.normalize();
 }
 
-function tryParry() {
-  if (!physics || world.screen !== 'play') return;
+/** The blade closest to the reticle, inside the parry's real reach. */
+function aimBlade() {
   let best = null;
-  let bestDistance = Infinity;
+  let bestGap = Infinity;
   for (const knife of physics.knives) {
     if (!knife.alive || knife.parried) continue;
     const t = knife.body.translation();
-    const away = Math.hypot(t.x - world.x, t.z);
-    if (away > 5.5) continue;
+    if (Math.hypot(t.x - world.x, t.z) > 6.2) continue;
     const projected = scratch.set(t.x, t.y, t.z).project(camera);
-    const screenGap = Math.hypot(projected.x - pointerNdc.x, projected.y - pointerNdc.y);
-    const reach = 0.55 * mods.parrySpread;
-    if (screenGap < reach && screenGap < bestDistance) {
-      bestDistance = screenGap;
+    const gap = Math.hypot(projected.x - pointerNdc.x, projected.y - pointerNdc.y);
+    if (gap < 0.62 * mods.parrySpread && gap < bestGap) {
+      bestGap = gap;
       best = knife;
     }
   }
-  if (best) parryKnife(best);
+  return best;
+}
+
+/** Any blade that has already reached Kip: the covered block, inside an open window. */
+function nearbyBlade(reach) {
+  for (const knife of physics.knives) {
+    if (!knife.alive || knife.parried) continue;
+    const t = knife.body.translation();
+    if (Math.hypot(t.x - world.x, t.z) < reach) return knife;
+  }
+  return null;
+}
+
+/**
+ * Sends a blade back out along the reticle. A perfect parry goes at 2.5x, resets the dash, and
+ * pays double; a covered one still deflects, just slower.
+ */
+function resolveDeflection(knife) {
+  const result = combat.resolveIncomingHit();
+  if (result.outcome === 'hit') return false;
+
+  const aim = aimDirection();
+  const speed = 26 * result.speed;
+  physics.parryKnife(knife, { x: aim.x * speed, y: Math.max(5, aim.y * speed), z: aim.z * speed });
+
+  world.parries += 1;
+  world.combo = Math.min(9, world.combo + 1);
+  world.gap = Math.min(14, world.gap + (result.outcome === 'perfect' ? 0.9 : 0.5));
+  world.score += Math.round(result.points * (1 + mods.scoreScale) * (combat.overdrive ? 2 : 1));
+  world.parriedFlash = 1;
+  if (result.dashReset) world.dashCd = 0;
+  if (mods.parryStun) world.gap = Math.min(14, world.gap + 1.1);
+
+  feel.punch(result.outcome === 'perfect' ? 0.038 : 0.02, result.outcome === 'perfect' ? 0.3 : 0.16);
+  audio.parry(world.combo);
+  hud.callout(result.outcome === 'perfect' ? 'PERFECT DEFLECTION' : 'DEFLECTED', 'cyan');
+  if (particles) {
+    const at = knife.body.translation();
+    particles.burst(at.x, at.y, at.z, result.outcome === 'perfect' ? 26 : 14, 5.5, 4.5);
+  }
+  return true;
+}
+
+/** A click opens the window; the blade you aimed at is caught in the same frame if it is there. */
+function tryParry() {
+  if (!physics || world.screen !== 'play') return;
+  if (!combat.triggerParry()) return;
+  const blade = aimBlade() || nearbyBlade(2.6);
+  if (blade) resolveDeflection(blade);
 }
 
 /* ------------------------------------------------------------------ chase and hazards */
@@ -493,9 +536,10 @@ function playUpdate(dt) {
 
   const dashFactor = world.dashT > 0 ? RUN.dashBoost : 1;
   const ramp = Math.min(RUN.maxSpeed, RUN.startSpeed + world.distance * 0.0132);
-  world.speed = ramp * dashFactor * world.settings.speed;
+  world.speed = ramp * dashFactor * world.settings.speed * (combat.overdrive ? 1.3 : 1);
   world.distance += world.speed * dt;
-  world.score += world.speed * dt * SCORE.perMetre * (1 + mods.scoreScale);
+  world.score +=
+    world.speed * dt * SCORE.perMetre * (1 + mods.scoreScale) * (combat.overdrive ? 2 : 1);
 
   world.gap -= CHASE.decay * dt;
   world.gap = Math.min(14, world.gap);
@@ -520,6 +564,18 @@ function playUpdate(dt) {
   if (world.dashT > 0) world.dashT -= dt;
   if (world.dashCd > 0) world.dashCd -= dt;
   if (world.invuln > 0) world.invuln -= dt;
+
+  // Checked before the heat decays, or a full gauge is never quite full at the check.
+  if (combat.heat >= 99.5 && !combat.overdrive) {
+    combat.startOverdrive();
+    hud.callout('OVERDRIVE', 'red');
+    audio.parry(9);
+  }
+  combat.step(dt);
+  if (combat.parryArmed) {
+    const blade = aimBlade() || nearbyBlade(3.2);
+    if (blade) resolveDeflection(blade);
+  }
 
   kip.root.position.set(world.x, world.y, 0);
   kip.root.rotation.y = (RUN.lanes[world.lane] - world.x) * 0.12;
@@ -558,9 +614,11 @@ function playUpdate(dt) {
     pressure: 1 - Math.min(1, world.gap / 9),
   });
   if (chefOut.letGo && physics) {
+    // Silas throws where Kip is going, not where he was: a lane change mid-throw beats him.
+    const leadX = world.x + (RUN.lanes[world.lane] - world.x) * 0.45;
     physics.throwKnife(
       scratch.set(chefOut.hand.x, chefOut.hand.y, chefOut.hand.z).clone(),
-      new THREE.Vector3(world.x, world.y + 0.95, 0),
+      new THREE.Vector3(leadX, world.y + 0.95, 0),
       (25 + Math.random() * 6) * mods.knifeSpeed,
     );
     audio.whoosh();
@@ -609,6 +667,7 @@ function playUpdate(dt) {
       }
     }
     hud.aim(pointerScreen.x, pointerScreen.y, armed, true);
+    hud.combat(combat.rank, combat.heat, combat.overdrive);
   }
 
   killCam.push(world.x, world.y, 0, chef.root.position.x, chef.root.position.z, world.gap, world.speed, 0);
@@ -968,8 +1027,12 @@ function showcase() {
 
   kip.root.position.set(0, world.y, 0);
   kip.update(0.016, { airborne: true, sliding: false, dashing: false, speed: 21, parried: true });
+  combat.combo = 7;
+  combat.heat = 68;
+  combat.comboTimer = 4;
   hud.update(world, actAt(world.distance).name);
-  hud.callout('KNIFE DEFLECTED +240', 'cyan');
+  hud.combat(combat.rank, combat.heat, combat.overdrive);
+  hud.callout('PERFECT DEFLECTION', 'cyan');
   if (particles) particles.burst(-0.6, 1.5, -3, 10, 3, 3);
 }
 
@@ -1045,4 +1108,4 @@ function stageShot(name) {
 
 boot();
 
-export { world, renderer, camera };
+export { world, renderer, camera, combat, physics };

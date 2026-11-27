@@ -795,3 +795,69 @@ kbd {
     transparent 66.5%
   );
 }
+
+/* ---------- style rank, heat, overdrive ---------- */
+
+.rank {
+  display: inline-grid;
+  place-items: center;
+  width: 1.55rem;
+  height: 1.55rem;
+  border: 1px solid rgba(255, 208, 138, 0.45);
+  border-radius: 0.3rem;
+  font-weight: 700;
+  font-size: 0.9rem;
+  color: #ffd08a;
+  transition: color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.rank[data-rank='A'],
+.rank[data-rank='S'] {
+  color: #7df9ff;
+  border-color: #7df9ff;
+  box-shadow: 0 0 12px rgba(125, 249, 255, 0.5);
+}
+
+.heat-meter {
+  display: inline-block;
+  width: 5rem;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 246, 230, 0.14);
+  overflow: hidden;
+}
+
+#hud-heat-fill {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: linear-gradient(90deg, #ffd08a, #ff4a20);
+  transition: width 0.15s linear;
+}
+
+body.overdrive .heat-meter {
+  box-shadow: 0 0 10px rgba(255, 90, 40, 0.85);
+}
+
+body.overdrive::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 13;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    0deg,
+    rgba(125, 249, 255, 0.07) 0 1px,
+    transparent 1px 3px
+  );
+  animation: scan 0.6s linear infinite;
+}
+
+@keyframes scan {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(3px);
+  }
+}

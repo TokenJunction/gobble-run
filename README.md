@@ -20,8 +20,9 @@ Before the run, on the title: pick a **turkey build** (Glider Plumage, Iron Spur
 or dashes; the mutators make the farm harsher and pay more for it.
 
 - **WASD / arrows** change lane and duck, **Space** flutters (jump), **Shift** burns a panic dash.
-- **Mouse + click** is the blade-bounce: aim at a thrown cleaver and click to knock it out of the
-  air. Forty milliseconds of hitstop, a rising pentatonic bell, and the chef loses ground.
+- **Mouse + click** opens a parry window: 320 ms, and the first 140 ms of it is perfect. Aim at the
+  blade and click — a perfect deflection sends it back out along your reticle at 2.5× speed, resets
+  the dash, and lands 38 ms of hitstop. A covered deflection still sends it back, just slower.
 - **G** is the war gobble: score, and a little more distance between you and him.
 - **P** freezes the game and hides the HUD, for a clean capture.
 
@@ -95,8 +96,12 @@ summary the judge reads.
 | `particles.js` | feathers and embers, one pooled Points cloud |
 | `diegeticHud.js` | the HUD and every line of interface text |
 | `feel.js` | hitstop, slow motion, screen shake |
+| `combatMomentum.js` | the parry window and its perfect core, heat, and the style rank |
 | `audioSynth.js` | every sound, synthesised |
 | `storyMap.js` | the run's numbers and its three acts |
+
+Perfect parries bank heat and build a style rank, D through S; coast and the rank decays. A full heat
+gauge starts six seconds of Overdrive — 1.3× speed, double points, and a scanline across the frame.
 
 Performance notes: the scene holds around 40 draw calls and under 10k triangles, hazards and props
 are instanced pools, the frame loop allocates nothing, and `perfGovernor.js` drops resolution before
