@@ -1851,3 +1851,78 @@ body.touch #hud-parry { display: none; }
   opacity: 0.8;
   margin-bottom: 0.25rem;
 }
+
+/* The call: a PaRappa-style sequence of dodge beats during a telegraph. Tappable, clickable, pad-able. */
+.call {
+  position: fixed;
+  left: 50%;
+  top: 11.4rem;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.3rem;
+  z-index: 9;
+  pointer-events: none;
+}
+
+.call[hidden] {
+  display: none;
+}
+
+.call-notes {
+  display: flex;
+  gap: 0.32rem;
+  pointer-events: auto;
+}
+
+.call-note {
+  font: 700 0.58rem/1 ui-monospace, monospace;
+  letter-spacing: 0.1em;
+  padding: 0.38rem 0.5rem;
+  border: 1px solid rgba(232, 180, 90, 0.42);
+  border-radius: 0.22rem;
+  color: #f0e2c4;
+  background: rgba(12, 9, 7, 0.74);
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  min-width: 2.4rem;
+  text-align: center;
+}
+
+.call-note.done {
+  color: #0d1a12;
+  background: #7fd39a;
+  border-color: #7fd39a;
+}
+
+.call-note.now {
+  color: #16100b;
+  background: var(--gold);
+  border-color: var(--gold);
+  animation: call-pulse 0.5s steps(2) infinite;
+}
+
+.call-note.bad {
+  color: #ff6b4a;
+  border-color: #ff6b4a;
+}
+
+.call-beat {
+  width: 12rem;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+
+.call-beat i {
+  display: block;
+  height: 100%;
+  width: 100%;
+  background: var(--gold);
+}
+
+@keyframes call-pulse {
+  50% { filter: brightness(1.4); }
+}

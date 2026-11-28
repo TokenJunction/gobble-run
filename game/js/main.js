@@ -25,6 +25,7 @@ import {
   SILAS_LINES,
   KIP_LINES,
   SCHEMES,
+  COMBO,
   FIRE,
 } from './storyMap.js';
 import { BossDuel, createBossRig } from './bossFight.js';
@@ -32,6 +33,7 @@ import { createGamepad } from './gamepad.js';
 import { createFireFX } from './fireFX.js';
 import { createSceneFlash } from './sceneFlash.js';
 import { createSkyDressing } from './skyDressing.js';
+import { createDodgeCombo, callFor } from './dodgeCombo.js';
 import { createLighting } from './lightingEngine.js';
 import { createPhysics } from './physicsWorld.js';
 import { createTurkey } from './turkeyRig.js';
@@ -142,6 +144,8 @@ scene.add(chef.root);
 const bossRig = createBossRig(atlas);
 scene.add(bossRig.root);
 const duel = new BossDuel();
+// The fight's rhythm game: a short call of moves to answer inside each telegraph.
+const combo = createDodgeCombo();
 const warnRing = new THREE.Mesh(
   new THREE.RingGeometry(0.82, 1, 40),
   new THREE.MeshBasicMaterial({
@@ -530,6 +534,9 @@ function resetWorld() {
   world.armourCharges = 0;
   world.rewardPending = null;
   duel.end();
+  combo.clear();
+  world.comboDone = false;
+  hud.callHide();
   bossRig.reset();
   warnRing.visible = false;
   armourPlate.visible = false;
@@ -635,6 +642,15 @@ function showTitle() {
 }
 
 function bindUi() {
+  // The call chips are buttons on a phone: tap the lit one, in order, and the call is played.
+  if (hud.el.callNotes) {
+    hud.el.callNotes.addEventListener('pointerdown', (event) => {
+      const chip = event.target.closest('.call-note');
+      if (!chip) return;
+      event.preventDefault();
+      callPress(chip.dataset.token);
+    });
+  }
   const prompt = hud.el.actionPrompt;
   if (prompt) {
     prompt.addEventListener('click', () => {
@@ -1065,6 +1081,8 @@ function tryParry() {
   // A duel answers with the same button: a gobble into a staggered cook, a parry window into a
   // cleave. The window is opened by the player and read by the duel on the frame the blade lands.
   if (world.bossActive) {
+    // A click or a tap on the call strip is the PARRY note.
+    if (callPress('parry')) return;
     if (duel.staggered) {
       bossGobble();
       return;
@@ -1092,6 +1110,13 @@ function onHazard(kind) {
     world.score += SCORE.nearMiss;
     world.lastDodge = world.time;
     hud.callout(`CLOSE SHAVE +${SCORE.nearMiss}`, 'gold');
+    // A dodge that was actually committed — a burn or a hop through the gap — pays more than a wobble.
+    if (world.dashT > 0 || world.airborne) {
+      world.score += 45;
+      hud.callout('PERFECT DODGE +45', 'cyan');
+      feel.punch(0.02, 0.1);
+      audio.parry(3);
+    }
     kipTaunt('dodge');
     return;
   }
@@ -1199,6 +1224,9 @@ function startBoss(index) {
     }
   }
   world.bossActive = true;
+  combo.clear();
+  hud.callHide();
+  world.comboDone = false;
   world.bossIndex = index;
   world.bossWinT = 0;
   world.speed = 0;
@@ -1294,6 +1322,57 @@ function bossGobble() {
   return true;
 }
 
+/** Starts the call for the telegraph that just began: the sequence is the answer, and it is the clock. */
+function startCall() {
+  const notes = callFor(world.bossesBeaten, duel.phase);
+  // The notes share the telegraph, so a longer call is a tighter call. Beaten gates tighten it further.
+  const tighten = Math.max(0.6, 1 - COMBO.tighten * world.bossesBeaten);
+  combo.begin(notes, (duel.warnMax * tighten) / notes.length);
+  world.comboDone = false;
+  hud.call(notes);
+}
+
+/**
+ * Routes one input into the call. Returns true when the press belonged to the call, so the normal
+ * action does not also fire — a GOBBLE chip is the note, not a taunt, while a cleaver is coming.
+ */
+function callPress(token) {
+  if (!world.bossActive || duel.state !== 'windup' || !combo.active) return false;
+  const result = combo.press(token);
+  if (result === 'good') {
+    hud.callStep(combo.index);
+    audio.parry(1 + combo.index);
+    buzz(8);
+    feel.punch(0.012, 0.05);
+    return true;
+  }
+  if (result === 'done') {
+    hud.callStep(combo.notes.length);
+    hud.callout('CALL CLEARED', 'cyan');
+    world.comboDone = true;
+    audio.parry(6);
+    return true;
+  }
+  if (result === 'wrong') {
+    hud.callHide();
+    hud.callout('WRONG MOVE', 'red');
+    world.comboDone = false;
+    // Resolve the telegraph now: a botched call is a cleaver in the chest, not a wait for it.
+    duel.timer = Math.min(duel.timer, 0.02);
+    return true;
+  }
+  return false;
+}
+
+/** The key or button that counts as each note. */
+const CALL_KEYS = {
+  KeyF: 'parry',
+  KeyG: 'gobble',
+  Space: 'hop',
+  ShiftLeft: 'burn',
+  ShiftRight: 'burn',
+};
+
 /** The duel's own frame: strafe, read the telegraph, answer it, open him up. */
 function bossUpdate(dt) {
   const def = BOSSES[world.bossIndex];
@@ -1360,19 +1439,37 @@ function bossUpdate(dt) {
     warnRing.visible = false;
   }
 
+  // The call runs its own clock inside the telegraph, and its beat bar is the tell for the next note.
+  if (combo.active) {
+    hud.callBeat(combo.beat);
+    if (combo.update(dt) === 'fail') {
+      hud.callHide();
+      hud.callout('MISSED THE CALL', 'red');
+      world.comboDone = false;
+    }
+  }
+
   const events = duel.update(dt, {
-    guarded: combat.parryArmed,
-    dodging: world.dashT > 0,
+    // A cleared call answers either attack: the sequence is the dodge, not a bonus on top of it.
+    guarded: world.comboDone,
+    dodging: world.dashT > 0 || world.comboDone,
     x: world.fx,
     bossX: 0,
   });
 
   for (const event of events) {
     if (event === 'windup') {
-      hud.status(duel.attack === 'charge' ? 'HE IS COMING \u2014 MOVE OR BURN' : 'CLEAVE \u2014 PARRY');
+      hud.status(duel.attack === 'charge' ? 'HE IS COMING \u2014 PLAY THE CALL' : 'CLEAVE \u2014 PLAY THE CALL');
+      startCall();
       audio.alert(1);
     } else if (event === 'defended') {
+      combo.clear();
+      hud.callHide();
+      // A cleared call opens the parry window on the frame the blade lands, so the heat, the rank and
+      // the score pay out exactly as a well-timed parry did before the call existed.
+      if (world.comboDone) combat.triggerParry(mods.parryWindow);
       const result = combat.resolveIncomingHit();
+      world.comboDone = false;
       world.parries += 1;
       world.score += Math.round(result.points * (1 + mods.scoreScale));
       world.parriedFlash = 1;
@@ -1385,12 +1482,21 @@ function bossUpdate(dt) {
     } else if (event === 'dodged') {
       world.score += 90;
       world.lastDodge = world.time;
+      combo.clear();
+      hud.callHide();
+      world.comboDone = false;
       hud.callout('SIDE STEP +90', 'gold');
       audio.whoosh();
     } else if (event === 'hit') {
+      combo.clear();
+      hud.callHide();
+      world.comboDone = false;
       bossHit();
       if (world.screen !== 'play') return;
     } else if (event === 'stagger') {
+      combo.clear();
+      hud.callHide();
+      world.comboDone = false;
       hud.banner({ sub: 'Opening', name: 'STAGGERED', line: 'GOBBLE \u2014 G or tap' }, 1.9);
       hud.callout('HE IS OPEN', 'gold');
       feel.setSlowmo(0.5, 0.7);
@@ -1417,6 +1523,9 @@ function bossUpdate(dt) {
       tone: 'win',
     });
     kipTaunt('win');
+    combo.clear();
+    hud.callHide();
+    world.comboDone = false;
     audio.sting('win');
     audio.fanfare(true);
     feel.setSlowmo(0.32, 2.6);
@@ -1437,7 +1546,8 @@ function bossUpdate(dt) {
     hp: duel.hp,
     maxHp: duel.maxHp,
     phase: duel.phase,
-    answer: duel.staggered ? 'GOBBLE' : `ANSWER: ${duel.answer}`,
+    // The call is the answer now, so the bar says so instead of naming a single parry.
+    answer: duel.staggered ? 'GOBBLE' : duel.state === 'windup' ? 'PLAY THE CALL' : `NEXT: ${duel.answer}`,
     staggered: duel.staggered,
     warning: duel.state === 'windup',
   });
@@ -2430,6 +2540,11 @@ window.addEventListener('keydown', (event) => {
 
   if (DRIVE_KEYS.has(event.code)) {
     held.add(event.code);
+    event.preventDefault();
+    return;
+  }
+  // A live call eats the four action keys: while a cleaver is coming, F is PARRY, not a parry window.
+  if (world.bossActive && callPress(CALL_KEYS[event.code])) {
     event.preventDefault();
     return;
   }

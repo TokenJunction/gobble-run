@@ -254,6 +254,18 @@ export const SILAS_LINES = {
   ],
 };
 
+// The call: every telegraph asks for a short sequence of moves, in order. The length grows with each gate
+// broken and each phase of a duel, and the beat shrinks a little with it, so the same four buttons get
+// harder to answer without ever asking for a new one.
+export const COMBO = {
+  tokens: ['parry', 'gobble', 'burn', 'hop'],
+  baseLength: 2,
+  maxLength: 6,
+  // Extra tightening per gate already broken, as a fraction of the note. 5% a gate keeps the last gate
+  // readable at six notes on a pad while still being a real rhythm.
+  tighten: 0.05,
+};
+
 // Fire is the reason the run exists: Kip kicked clear of the pot, the oil went over, and the barn went
 // with it. Two clocks hang off that — the one on the building he starts in, and the one on every hedge
 // he hides in, because the man outside has a lantern and no patience.

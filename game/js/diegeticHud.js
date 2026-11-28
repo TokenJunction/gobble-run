@@ -44,6 +44,9 @@ export function createHud(document) {
     silasPlanName: document.getElementById('silas-plan-name'),
     kipSays: document.getElementById('kip-says'),
     kipLine: document.getElementById('kip-line'),
+    call: document.getElementById('call'),
+    callNotes: document.getElementById('call-notes'),
+    callBeatFill: document.getElementById('call-beat-fill'),
     banner: document.getElementById('boss-banner'),
     bannerSub: document.getElementById('boss-banner-sub'),
     bannerName: document.getElementById('boss-banner-name'),
@@ -201,6 +204,7 @@ export function createHud(document) {
     if (el.reward) el.reward.hidden = screen !== 'reward';
     if (screen !== 'play') mutterHide();
     if (screen !== 'play') kipHide();
+    if (screen !== 'play') callHide();
     if (el.silasPlan) el.silasPlan.hidden = screen !== 'play';
     if (screen !== 'play' && el.boss) el.boss.hidden = true;
     if (screen === 'title' || screen === 'over') bannerHide();
@@ -248,6 +252,39 @@ export function createHud(document) {
   function mutterHide() {
     if (el.silasSays) el.silasSays.classList.remove('on');
     mutterTimer = 0;
+  }
+
+  // The call strip: one chip per note, the current one lit. Tapping a chip presses that note, which is
+  // how a phone plays the same fight the keyboard plays.
+  const CALL_LABELS = { parry: 'PARRY', gobble: 'GOBBLE', burn: 'BURN', hop: 'HOP' };
+  function call(notes) {
+    if (!el.call || !el.callNotes) return;
+    el.callNotes.textContent = '';
+    notes.forEach((token, index) => {
+      const chip = document.createElement('span');
+      chip.className = index === 0 ? 'call-note now' : 'call-note';
+      chip.dataset.token = token;
+      chip.textContent = CALL_LABELS[token] ?? token.toUpperCase();
+      el.callNotes.append(chip);
+    });
+    el.call.hidden = false;
+  }
+
+  function callStep(index) {
+    if (!el.callNotes) return;
+    [...el.callNotes.children].forEach((chip, position) => {
+      chip.classList.toggle('done', position < index);
+      chip.classList.toggle('now', position === index);
+    });
+  }
+
+  function callBeat(ratio) {
+    if (!el.callBeatFill) return;
+    el.callBeatFill.style.width = `${Math.round(Math.max(0, Math.min(1, ratio)) * 100)}%`;
+  }
+
+  function callHide() {
+    if (el.call) el.call.hidden = true;
   }
 
   /** The scheme he is currently running: the piece of the hunt that is a plan and not a reaction. */
@@ -426,6 +463,10 @@ export function createHud(document) {
     mutterHide,
     plan,
     kipSay,
+    call,
+    callStep,
+    callBeat,
+    callHide,
     banner: bossBanner,
     bannerHide,
     reward,
