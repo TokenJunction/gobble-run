@@ -58,16 +58,44 @@ export function createChef(atlas) {
   moustache.position.set(0, 1.94, 0.24);
   body.add(moustache);
 
+  // The chef's band stays; the puff is replaced by a pilgrim hat, which he is wearing for reasons he
+  // has never explained. It is a size too big, so it slides and wobbles as he runs — you can spot him
+  // by the hat before you can hear him.
   const toque = new THREE.Group();
-  toque.position.set(0, 2.3, 0);
-  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.14, 14), solid(0xf6efe2, { roughness: 0.85 }));
+  toque.position.set(0, 2.28, 0);
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.29, 0.29, 0.12, 14), solid(0xf6efe2, { roughness: 0.85 }));
   toque.add(band);
-  const puff = new THREE.Mesh(new THREE.SphereGeometry(0.36, 14, 12), solid(0xfbf6ea, { roughness: 0.9 }));
-  puff.position.y = 0.28;
-  puff.scale.set(1, 1.1, 1);
-  puff.castShadow = true;
-  toque.add(puff);
   body.add(toque);
+
+  const pilgrim = new THREE.Group();
+  pilgrim.position.set(0, 2.52, 0);
+  pilgrim.rotation.z = 0.09;
+  const brim = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.44, 0.44, 0.045, 20),
+    solid(0x24170f, { roughness: 0.92 }),
+  );
+  brim.castShadow = true;
+  pilgrim.add(brim);
+  const crown = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.23, 0.27, 0.32, 16),
+    solid(0x2c1c12, { roughness: 0.9 }),
+  );
+  crown.position.y = 0.18;
+  crown.castShadow = true;
+  pilgrim.add(crown);
+  const hatBand = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.276, 0.276, 0.05, 16),
+    solid(0x4a3320, { roughness: 0.85 }),
+  );
+  hatBand.position.y = 0.08;
+  pilgrim.add(hatBand);
+  const buckle = new THREE.Mesh(
+    new THREE.BoxGeometry(0.1, 0.09, 0.025),
+    solid(0xe8b45a, { metalness: 0.7, roughness: 0.3 }),
+  );
+  buckle.position.set(0, 0.085, 0.255);
+  pilgrim.add(buckle);
+  body.add(pilgrim);
 
   const arms = [-1, 1].map((side) => {
     const pivot = new THREE.Group();
@@ -144,6 +172,11 @@ export function createChef(atlas) {
         ? Math.atan2(dx, dz)
         : root.rotation.y;
     root.rotation.y += Math.atan2(Math.sin(facing - root.rotation.y), Math.cos(facing - root.rotation.y)) * Math.min(1, delta * 5);
+
+    // The hat is barely attached: it leans with the stride and settles when he stops.
+    pilgrim.rotation.z = 0.09 + Math.sin(clock * 1.4) * 0.025 + Math.sin(stride * 2) * 0.07 * (moving ? 1 : 0);
+    pilgrim.rotation.x = -0.05 + Math.sin(stride) * 0.03 * (moving ? 1 : 0);
+    pilgrim.position.y = 2.52 + Math.abs(Math.sin(stride)) * 0.02 * (moving ? 1 : 0);
 
     const gait = moving ? 1 : 0;
     legs.forEach((leg, index) => {

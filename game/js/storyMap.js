@@ -178,6 +178,46 @@ export const BOSSES = [
   },
 ];
 
+// What Silas says. He talks to the bird, to himself, and occasionally to the hat. Every line is one
+// he would say out loud in a field at night with nobody watching, which is the whole joke.
+export const SILAS_LINES = {
+  spot: [
+    'GET IN MY OVEN, DIRTY BIRD!',
+    'I am going to pluck you and baste you!',
+    'Come back here, you delicious idiot!',
+    'I have been marinating since Tuesday!',
+    'That is MY bird!',
+    'You will go in the good pan!',
+  ],
+  search: [
+    'Where’d you go, you beautiful bird?',
+    'I’ve lost him. Again.',
+    'He was right here. I felt him.',
+    'Should have gone into accounting.',
+    'Baste first. Questions later.',
+    'I am a very patient man. Ask anyone.',
+  ],
+  catch: [
+    'GOTCHA! Oh no. Oh no, you wriggly little—',
+    'I am going to pluck you and baste you!',
+    'Sorry about this. Not that sorry.',
+    'This is going to look incredible on a plate.',
+  ],
+  watching: [
+    'I’m not even trying yet, bird.',
+    'I’ve got a hat for the occasion!',
+    'Take your time. I’ll be here.',
+    'Twelve hundred metres? In this hat?',
+    'It’s a pilgrim hat. It’s for the holiday.',
+    'I named him Gerald. Gerald the turkey.',
+  ],
+  win: [
+    'Fine! FINE. Take the hat.',
+    'I wasn’t ready. I had a hat on.',
+    'You’re still going in the oven. Later. In the oven. Later.',
+  ],
+};
+
 // How hard Silas is trying, by how many gates Kip has broken. Tier 0 is the teaching stretch: he
 // stands in the field and shouts, because the first two hundred metres should be about learning to
 // drive the bird, not about losing to a man with a cleaver.

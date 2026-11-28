@@ -38,6 +38,8 @@ export function createHud(document) {
     bossName: document.getElementById('boss-name'),
     bossFill: document.getElementById('boss-fill'),
     bossAnswer: document.getElementById('boss-answer'),
+    silasSays: document.getElementById('silas-says'),
+    silasLine: document.getElementById('silas-line'),
     banner: document.getElementById('boss-banner'),
     bannerSub: document.getElementById('boss-banner-sub'),
     bannerName: document.getElementById('boss-banner-name'),
@@ -193,6 +195,7 @@ export function createHud(document) {
     el.over.hidden = screen !== 'over';
     el.paused.hidden = screen !== 'paused';
     if (el.reward) el.reward.hidden = screen !== 'reward';
+    if (screen !== 'play') mutterHide();
     if (screen !== 'play' && el.boss) el.boss.hidden = true;
     if (screen === 'title' || screen === 'over') bannerHide();
   }
@@ -226,6 +229,19 @@ export function createHud(document) {
     if (el.heat) el.heat.hidden = bossModeOn;
     if (el.suspicion) el.suspicion.hidden = bossModeOn;
     if (el.vignette && bossModeOn) el.vignette.style.opacity = '0';
+  }
+
+  // Silas's muttering: one quoted line at a time, held for a few seconds, then faded out.
+  let mutterTimer = 0;
+  function mutter(text, hold = 4.2) {
+    if (!el.silasSays) return;
+    if (el.silasLine) el.silasLine.textContent = `“${text}”`;
+    el.silasSays.classList.add('on');
+    mutterTimer = hold;
+  }
+  function mutterHide() {
+    if (el.silasSays) el.silasSays.classList.remove('on');
+    mutterTimer = 0;
   }
 
   let bannerTimer = 0;
@@ -265,6 +281,10 @@ export function createHud(document) {
     if (bannerTimer > 0) {
       bannerTimer -= delta;
       if (bannerTimer <= 0) bannerHide();
+    }
+    if (mutterTimer > 0) {
+      mutterTimer -= delta;
+      if (mutterTimer <= 0) mutterHide();
     }
   }
 
@@ -364,6 +384,8 @@ export function createHud(document) {
     show,
     boss: bossState,
     bossMode,
+    mutter,
+    mutterHide,
     banner: bossBanner,
     bannerHide,
     reward,

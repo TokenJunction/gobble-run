@@ -22,8 +22,10 @@ import {
   actAt,
   BOSSES,
   SILAS_TIERS,
+  SILAS_LINES,
 } from './storyMap.js';
 import { BossDuel, createBossRig } from './bossFight.js';
+import { createGamepad } from './gamepad.js';
 import { createLighting } from './lightingEngine.js';
 import { createPhysics } from './physicsWorld.js';
 import { createTurkey } from './turkeyRig.js';
@@ -52,6 +54,11 @@ const hud = createHud(document);
 const feel = createFeel();
 const audio = createAudio();
 const killCam = createKillCam(180);
+// A pad speaks the keyboard's language, so every screen works with it, including the draft and pause.
+const gamepad = createGamepad(() => {
+  hud.hint('Controller connected · A flutter · X parry · Y gobble · B panic burn · RT slide · Start pause', 7000);
+  hud.status('Controller connected');
+});
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.shadowMap.enabled = true;
@@ -171,6 +178,21 @@ const lookTmp = new THREE.Vector3();
 const bossLook = new THREE.Vector3();
 const pointerScreen = { x: window.innerWidth * 0.5, y: window.innerHeight * 0.45 };
 const combat = new CombatMomentumController();
+
+/**
+ * Silas talks to the bird, to the field and to the hat. One line at a time, never the same line twice
+ * running, because a man muttering the same sentence over and over stops being funny and starts being
+ * worrying.
+ */
+const lastMutter = {};
+function silasMutter(kind) {
+  const pool = SILAS_LINES[kind];
+  if (!pool || !pool.length) return;
+  let line = pool[Math.floor(Math.random() * pool.length)];
+  if (pool.length > 1 && line === lastMutter[kind]) line = pool[(pool.indexOf(line) + 1) % pool.length];
+  lastMutter[kind] = line;
+  hud.mutter(line);
+}
 
 /** Phones buzz; desktops silently ignore it. */
 function buzz(pattern) {
@@ -1340,6 +1362,7 @@ function applyReward() {
   world.screen = 'play';
   hud.show('play');
   hud.callout(`${def.armor.name.toUpperCase()} \u00b7 ${def.skill.name.toUpperCase()}`, 'cyan');
+  silasMutter('win');
   hud.status(`Silas is ${SILAS_TIERS[world.silasTier].name}.`);
 }
 
@@ -1725,6 +1748,7 @@ function playUpdate(dt) {
       const along = (world.fx - silas.x) * headX + (world.fz - silas.z) * headZ;
       const onTail = along > 2 && world.speed > SEEK.cutMaxSpeed && toKip < SEEK.tailWarn;
       hud.callout(onTail ? "HE'S ON YOUR TAIL" : "HE'S COMING", 'red');
+      silasMutter('spot');
       audio.alert(1);
     }
   } else if (world.silasFixT > 0) {
@@ -1738,6 +1762,7 @@ function playUpdate(dt) {
     }
     if (world.silasFixT === 0) {
       hud.callout("HE'S SEARCHING", 'gold');
+      silasMutter('search');
       audio.search();
     }
   }
@@ -1861,6 +1886,7 @@ function playUpdate(dt) {
         world.silasSweep = SEEK.searchPause;
         sweeping = true;
         hud.callout("HE'S SEARCHING", 'gold');
+      silasMutter('search');
         audio.search();
       }
     }
@@ -1887,6 +1913,11 @@ function playUpdate(dt) {
   } else {
     speed = Math.min(speed, tier.chase);
   }
+  // While he is not trying, he keeps up a running commentary at the field.
+  if (world.silasTier === 0 && world.time - (world.silasMutterAt ?? -99) > 9) {
+    world.silasMutterAt = world.time;
+    silasMutter('watching');
+  }
 
   world.silasMode = mode;
   world.silasPhase = sweeping ? 'sweep' : mode;
@@ -1895,6 +1926,7 @@ function playUpdate(dt) {
   const barnSafe = world.distance < CORN.fieldStart;
   if (tier.catch && !barnSafe && !world.hidden && world.invuln <= 0 && world.silasStun <= 0 && toKip < SEEK.catchRadius) {
     hud.callout("HE'S ON YOU", 'red');
+    silasMutter('catch');
     audio.alert(2);
     caughtBySilas();
   }
@@ -1930,6 +1962,7 @@ function playUpdate(dt) {
     audio.whoosh();
     world.throws = (world.throws ?? 0) + 1;
     if (world.throws % 3 === 1) hud.status('GET BACK IN THE PAN!');
+    if (world.throws % 4 === 1) silasMutter('spot');
   }
 
   // The meter reads the hunt itself: a fix is spotted, a sweep is searching, an empty field is quiet.
@@ -2055,6 +2088,7 @@ function frame(now) {
   last = now;
   governor.update(raw);
   hud.tick(raw);
+  gamepad.poll();
 
   // Once the governor has stepped down, the shadow map redraws every second or third frame.
   const shadowEvery = governor.shadowEvery;
@@ -2249,12 +2283,15 @@ canvas.addEventListener('pointerdown', (event) => {
   audio.unlock();
   pointerNdc.set((event.clientX / window.innerWidth) * 2 - 1, -(event.clientY / window.innerHeight) * 2 + 1);
 
-  if (event.pointerType === 'touch') {
+  // A trackpad swipe is a mouse drag, so the gesture is tracked for every pointer type. Mouse users
+  // still get their parry on the press; the release can then also read as a swipe.
+  if (world.screen === 'play') {
     touch = {
       x: event.clientX,
       y: event.clientY,
       when: performance.now(),
       id: event.pointerId,
+      type: event.pointerType,
       screen: world.screen,
     };
   }
@@ -2318,7 +2355,8 @@ canvas.addEventListener('pointerup', (event) => {
     slide();
     return;
   }
-  if (held < 280) tryParry();
+  // A mouse already parried on the press; a touch tap is the only parry in this branch.
+  if (gesture.type === 'touch' && held < 280) tryParry();
 });
 
 // A phone that takes the tab away, or the GPU reclaiming the canvas, must not leave a frozen black

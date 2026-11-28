@@ -235,6 +235,32 @@ export function createBossRig(atlas) {
   hat.add(puff);
   body.add(hat);
 
+  // Silas fights in the pilgrim hat. It does not fit him, and he is very proud of it.
+  const pilgrim = new THREE.Group();
+  pilgrim.position.set(0, 3.16, 0);
+  pilgrim.rotation.z = 0.1;
+  const brim = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.62, 0.62, 0.06, 20),
+    solid(0x24170f, { roughness: 0.92 }),
+  );
+  brim.castShadow = true;
+  pilgrim.add(brim);
+  const pCrown = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.3, 0.36, 0.44, 16),
+    solid(0x2c1c12, { roughness: 0.9 }),
+  );
+  pCrown.position.y = 0.25;
+  pCrown.castShadow = true;
+  pilgrim.add(pCrown);
+  const pBuckle = new THREE.Mesh(
+    new THREE.BoxGeometry(0.15, 0.13, 0.03),
+    solid(0xe8b45a, { metalness: 0.7, roughness: 0.3 }),
+  );
+  pBuckle.position.set(0, 0.11, 0.36);
+  pilgrim.add(pBuckle);
+  pilgrim.visible = false;
+  body.add(pilgrim);
+
   // A butcher's ear guard, worn by the second and third cooks.
   const guard = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.24, 16, 1, true), iron);
   guard.position.y = 2.76;
@@ -303,6 +329,9 @@ export function createBossRig(atlas) {
     jacket.color.setHex(look.jacket);
     apron.color.setHex(look.apron);
     hat.scale.setScalar(look.hat);
+    // Only Silas wears the pilgrim hat; the other two keep their toques.
+    hat.visible = index !== 2;
+    pilgrim.visible = index === 2;
     guard.visible = look.guard;
     cleaver.visible = look.weapon === 'cleaver';
     ladle.visible = look.weapon === 'ladle';

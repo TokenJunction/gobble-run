@@ -1612,3 +1612,38 @@ body.touch #hud-parry { display: none; }
 #suspicion[hidden] {
   display: none;
 }
+
+/* Silas mumbles to himself. One line at a time, bottom left, over the field. */
+#silas-says {
+  position: fixed;
+  left: 1.4rem;
+  bottom: 7.4rem;
+  max-width: 26rem;
+  margin: 0;
+  font-size: 0.95rem;
+  font-style: italic;
+  line-height: 1.35;
+  color: var(--gold-soft);
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.8);
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity 0.28s ease, transform 0.28s ease;
+  pointer-events: none;
+  z-index: 8;
+}
+
+#silas-says.on {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+#silas-says .who {
+  display: block;
+  font: 700 0.55rem/1 ui-monospace, monospace;
+  font-style: normal;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  color: var(--gold);
+  opacity: 0.8;
+  margin-bottom: 0.25rem;
+}
