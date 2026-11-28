@@ -30,6 +30,9 @@ const fragmentShader = /* glsl */ `
   uniform float uInk;      // line strength
   uniform vec3 uInkColor;
   uniform vec3 uPaper;
+  uniform vec3 uWarm;      // the light side of the page
+  uniform vec3 uCool;      // the shadow side: a tinted shadow, never black
+  uniform float uGrade;    // how much of the act's palette is in the frame
   varying vec2 vUv;
 
   float hash(vec2 p) {
@@ -127,6 +130,15 @@ const fragmentShader = /* glsl */ `
     // A short contrast curve: more black, more colour, still inside the page.
     wash = clamp((wash - 0.5) * 1.06 + 0.5, 0.0, 1.0);
 
+    // ---- split tone ----------------------------------------------------------------------------
+    // Paper Mario's colour is not one light: the lit side of a shape drifts warm and the shadow side
+    // drifts to a coloured shade rather than to black. Two tints, one per side of the mid point, keep
+    // the frame on palette as the acts change and stop any shadow reading as a hole in the page.
+    float grade = clamp(uGrade, 0.0, 1.0);
+    float tone = smoothstep(0.15, 0.85, luminance(wash));
+    wash = mix(wash * uCool, wash * uWarm, tone);
+    wash = mix(clamp((wash - 0.5) * 1.06 + 0.5, 0.0, 1.0), wash, grade);
+
     // Hatching only in the deep shadow, and coarser: fine even strokes over the whole frame were the
     // part that made the picture busy to look at.
     float lines = 0.0;
@@ -175,6 +187,9 @@ export function createInkPass(renderer, { on = true } = {}) {
     uWash: { value: 0.94 },
     uInkColor: { value: INK.clone() },
     uPaper: { value: PAPER.clone() },
+    uWarm: { value: new THREE.Color(1.03, 1.0, 0.94) },
+    uCool: { value: new THREE.Color(0.9, 0.93, 1.06) },
+    uGrade: { value: 0.8 },
   };
 
   const material = new THREE.ShaderMaterial({
@@ -208,6 +223,12 @@ export function createInkPass(renderer, { on = true } = {}) {
       renderer.render(scene3d, cam);
       renderer.setRenderTarget(null);
       renderer.render(scene, camera);
+    },
+    /** The act's palette: the warm side of the light and the colour its shadows fall into. */
+    setGrade(warm, cool, strength = 0.8) {
+      uniforms.uWarm.value.setRGB(warm[0], warm[1], warm[2]);
+      uniforms.uCool.value.setRGB(cool[0], cool[1], cool[2]);
+      uniforms.uGrade.value = strength;
     },
     set on(value) {
       enabled = value;

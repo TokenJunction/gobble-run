@@ -140,14 +140,47 @@ const skyGradients = {
 
 lighting = createLighting(scene);
 lighting.setShadow(!!qualityTier?.shadows, qualityTier?.shadowMapSize ?? 1024);
+const GRADES = [
+  [[1.06, 0.96, 0.86], [0.82, 0.78, 0.9]],   // barn: lamplight and smoke
+  [[1.06, 1.0, 0.88], [0.86, 0.93, 0.96]],   // cornfield: low gold, blue-green shade
+  [[1.04, 0.99, 0.9], [0.82, 0.88, 1.04]],   // courtyard: ochre light, steel shade
+  [[0.98, 0.99, 1.04], [0.8, 0.84, 1.08]],   // timberline: cold light, deep blue shade
+];
+
+/** A soft contact shadow: paper cutouts need a smudge under them or they float. */
+function blobShadow(size = 1.1) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  const gradient = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+  gradient.addColorStop(0, 'rgba(26,16,10,0.5)');
+  gradient.addColorStop(0.55, 'rgba(26,16,10,0.22)');
+  gradient.addColorStop(1, 'rgba(26,16,10,0)');
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, 64, 64);
+  const texture = new THREE.CanvasTexture(canvas);
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(size, size * 1.15),
+    new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, opacity: 0.95 }),
+  );
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.y = 0.03;
+  mesh.renderOrder = 1;
+  return mesh;
+}
+
 const kip = createTurkey(atlas);
 scene.add(kip.root);
 const chef = createChef(atlas);
+chef.root.add(blobShadow(1.15));
+kip.root.add(blobShadow(1.05));
 scene.add(chef.root);
 
 // The gate bosses, their duel state machine, the ring that telegraphs a strike, and the plate Kip
 // picks up off the first one.
 const bossRig = createBossRig(atlas);
+bossRig.root.add(blobShadow(1.35));
 scene.add(bossRig.root);
 const duel = new BossDuel();
 // The fight's rhythm game: a short call of moves to answer inside each telegraph.
@@ -453,6 +486,9 @@ function applyAct(index) {
   fieldMaterial.needsUpdate = true;
   lighting.apply(countertop ? countertop.mode : 'hearth', act);
   if (sabotage) sabotage.setAct(index);
+  // The act's palette, split into a warm side and a shadow colour. This is the Paper Mario read: the
+  // lit face of a shape drifts warm, the shadow side drifts into a colour, and neither one goes black.
+  if (ink) ink.setGrade(GRADES[index]?.[0] ?? GRADES[0][0], GRADES[index]?.[1] ?? GRADES[0][1], 0.82);
   // Corn belongs to the field, not the whole run: it stops at the timberline's edge.
   cornField?.setVisible(index === 1 || index === 2);
 }
