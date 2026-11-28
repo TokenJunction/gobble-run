@@ -1003,7 +1003,16 @@ function updateCamera(dt) {
   // The camera sits behind the heading, so a turn shows the field turning with Kip. In cover it pulls
   // in to BUSH.camBack: the bush becomes the frame. Faster running opens the standoff a little.
   const carry = Math.min(1.7, Math.abs(world.speed) * CAMERA.speedPull);
-  const back = (world.hidden ? BUSH.camBack : CAMERA.back + carry) + view.back + mods.camBack;
+  const wanted = (world.hidden ? BUSH.camBack : CAMERA.back + carry) + view.back + mods.camBack;
+  // The rig is never allowed to leave the field. Turn hard beside a hedge or the barn wall and a
+  // six-metre standoff puts the lens through the boards, which fills the frame with the back of the
+  // set. Pulling the standoff in keeps the same line of sight, so he stays on his mark rather than
+  // the camera sliding off him along a wall it cannot see past.
+  const wallX = FIELD.halfWidth - 0.9;
+  let back = wanted;
+  if (headX > 1e-4) back = Math.min(back, (world.fx + wallX) / headX);
+  else if (headX < -1e-4) back = Math.min(back, (world.fx - wallX) / headX);
+  back = Math.max(2.0, back);
   const indoors = world.distance < CORN.fieldStart - 1.5;
   const restHeight = (indoors ? CAMERA.barnHeight : CAMERA.height) + view.height;
   const target = scratch.set(
