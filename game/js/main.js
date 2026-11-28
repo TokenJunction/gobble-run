@@ -304,7 +304,8 @@ function applyAct(index) {
   fieldMaterial.needsUpdate = true;
   lighting.apply(countertop ? countertop.mode : 'hearth', act);
   if (sabotage) sabotage.setAct(index);
-  cornField?.setVisible(index >= 1);
+  // Corn belongs to the field, not the whole run: it stops at the timberline's edge.
+  cornField?.setVisible(index === 1 || index === 2);
 }
 
 function resetWorld() {
@@ -1948,14 +1949,14 @@ function showcase() {
   world.airborne = true;
   sabotage.update(0, { x: 0, y: world.y, z: world.fz, sliding: false }, () => {});
 
-  chef.root.position.set(1.2, 0, world.fz + 7.4);
-  chef.root.rotation.y = Math.atan2(-1.2, -7.4);
-  for (let index = 0; index < 30; index += 1) {
-    chef.update(1 / 30, { target: { x: 0, z: world.fz }, speed: 7.4, armed: false, sweeping: false });
-  }
+  // The hero shot is Kip and the corn: staging the chef beside him only put a broad red back between
+  // the camera and the bird, so the shot keeps him out of frame.
+  chef.root.visible = false;
 
-  kip.root.position.set(0, world.y, world.fz);
-  kip.update(0.016, { airborne: true, sliding: false, dashing: false, speed: 21, parried: true });
+  world.y = 0;
+  world.airborne = false;
+  kip.root.position.set(0, 0, world.fz);
+  kip.update(0.016, { airborne: false, sliding: false, dashing: false, speed: 21, parried: true });
   combat.combo = 7;
   combat.heat = 68;
   combat.comboTimer = 4;
@@ -1978,16 +1979,26 @@ function stageShot(name) {
   } else {
     startRun();
     hud.hideHint();
-    if (name === 'caught') {
+    if (name === 'barn') {
+      // The opening frame: Kip on the boards, the stalls either side, the lit doorway ahead.
+      world.distance = 6;
+      world.fz = -6;
+      world.score = 14;
+      world.gap = 30;
+      world.x = 0;
+      simulate(0.25, false);
+      hud.clearCallouts();
+    } else if (name === 'caught') {
       simulate(42, false);
     } else if (name === 'escaped') {
       world.parries = 9;
       world.gobbles = 4;
       world.near = 12;
       world.score = 7420;
-      world.distance = RUN.escapeMetres - 70;
+      world.distance = RUN.escapeMetres - 4;
+      world.fz = -world.distance;
       world.gap = 6.5;
-      simulate(7);
+      simulate(0.6);
     } else if (name === 'draft') {
       world.distance = 396;
       simulate(6, true, true);
@@ -2001,6 +2012,13 @@ function stageShot(name) {
     lighting.follow(scratch.set(0, 0, -5), []);
     hud.titleStats(world.best, `${countertop.settings.label} · ${MODES[countertop.mode].name}`);
   } else {
+    // A staged distance has to dress the set for that distance: without this the shot keeps the
+    // barn's fog and floor while standing in the corn, and renders nearly black.
+    const stagedIndex = Math.max(0, ACTS.findIndex((act) => world.distance >= act.start && world.distance < act.end));
+    if (stagedIndex !== world.act) {
+      world.act = stagedIndex;
+      applyAct(stagedIndex);
+    }
     hud.update(world, actAt(world.distance).name);
     const close = world.screen === 'over';
     camera.position.set(

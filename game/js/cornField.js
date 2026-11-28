@@ -48,8 +48,9 @@ function stalkGeometry() {
 }
 
 function tasselGeometry() {
-  const shape = new THREE.ConeGeometry(0.12, 0.46, 5);
-  shape.translate(0, STALK_HEIGHT + 0.18, 0);
+  // A thin tip rather than a second, fatter cone: the tassel should read as the top of the stalk.
+  const shape = new THREE.ConeGeometry(0.07, 0.34, 5);
+  shape.translate(0, STALK_HEIGHT + 0.12, 0);
   return shape;
 }
 
@@ -142,14 +143,19 @@ export function createCornField(scene) {
   group.visible = false;
   scene.add(group);
 
+  // The act decides whether there is corn at all; the distance only decides whether it is worth drawing
+  // before the barn has been left. Both have to agree, or the timberline sprouts a field of it.
+  let enabled = false;
+
   return {
     group,
     count: stalks.length,
     update(time, distance) {
       uniforms.uTime.value = time;
-      group.visible = distance > 20;
+      group.visible = enabled && distance > 20;
     },
     setVisible(on) {
+      enabled = on;
       group.visible = on;
     },
   };

@@ -182,7 +182,8 @@ export const ACTS = [
 // The cornfield: standing rows the length of the run, and the spots where Silas breaks out of them.
 export const CORN = {
   fieldStart: 30,
-  ambushAt: [140, 380, 620, 900],
+  // Three bursts, all while there is still corn standing either side of the lane.
+  ambushAt: [140, 380, 620],
   sway: 0.3,
 };
 

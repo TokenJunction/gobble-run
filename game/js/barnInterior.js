@@ -53,26 +53,11 @@ export function createBarn(scene) {
   ridge.position.set(0, WALL_H + 1.1, -LENGTH / 2);
   group.add(ridge);
 
-  // Roof planes, angled off the ridge: seen from below they frame the doorway at the end.
-  for (const side of [-1, 1]) {
-    const panel = new THREE.Mesh(new THREE.BoxGeometry(WALL_X + 1.2, 0.12, LENGTH), rafter);
-    panel.position.set((WALL_X * side) / 2, (WALL_H + 1.1 + WALL_H) / 2, -LENGTH / 2);
-    panel.rotation.z = side * 0.34;
-    group.add(panel);
-  }
-
-  // Two lanterns, one each side of the doorway, so the exit is the bright thing to run at.
-  const lanternMaterial = new THREE.MeshStandardMaterial({
-    color: 0xffcf8a,
-    emissive: 0xffa94d,
-    roughness: 0.5,
-  });
-  for (const side of [-1, 1]) {
-    const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), lanternMaterial);
-    lantern.position.set(side * 2.6, WALL_H - 0.9, -LENGTH + 0.4);
-    group.add(lantern);
-  }
-
+  // A flat plank ceiling above the beams. Angled roof planes seen from underneath read as two black
+  // diagonals across the whole frame — right for a real barn, wrong for the shot that opens the game.
+  const ceiling = new THREE.Mesh(new THREE.BoxGeometry(WALL_X * 2 + 1.4, 0.16, LENGTH), plank);
+  ceiling.position.set(0, WALL_H + 1.2, -LENGTH / 2);
+  group.add(ceiling);
 
   // Stall rails at knee and chest height, the thing that makes a barn read as a barn from inside.
   for (const side of [-1, 1]) {
