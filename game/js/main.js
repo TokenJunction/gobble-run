@@ -985,11 +985,19 @@ function updateCamera(dt) {
   }
 
   const view = CAMERAS[camMode] ?? CAMERAS[0];
-  const drift = Math.atan2(
-    Math.sin(world.heading - camHeading),
-    Math.cos(world.heading - camHeading),
+  // The rig turns with him, and it leads him slightly into the turn. A held turn moves the heading
+  // at a constant rate, so a plain follow always settles a fixed angle behind it, which is what made
+  // the camera feel like it was being towed round the outside of every corner. The lead cancels that
+  // steady-state lag; the eased follow still keeps a quick flick of the stick from whipping the world.
+  const lead = Math.max(
+    -0.2,
+    Math.min(0.2, world.turn * DRIVE.turn * (CAMERA.turnLead ?? 0.05)),
   );
-  camHeading += drift * (1 - Math.exp(-dt * 9));
+  const drift = Math.atan2(
+    Math.sin(world.heading + lead - camHeading),
+    Math.cos(world.heading + lead - camHeading),
+  );
+  camHeading += drift * (1 - Math.exp(-dt * (CAMERA.headingLambda ?? 17)));
   const headX = Math.sin(camHeading);
   const headZ = -Math.cos(camHeading);
   // The camera sits behind the heading, so a turn shows the field turning with Kip. In cover it pulls
@@ -1031,9 +1039,14 @@ function updateCamera(dt) {
     lookTmp.lerpVectors(swoopLook, chaseLook, eased);
   } else {
     // Frame-rate independent easing on both the body and the aim. The aim used to snap while the
-    // body eased, which is what made a turn read as the world sliding under a swinging lens.
-    camBase.lerp(target, 1 - Math.exp(-dt * (CAMERA.posLambda ?? 18)));
-    lookTmp.lerp(chaseLook, 1 - Math.exp(-dt * (CAMERA.lookLambda ?? 22)));
+    // body eased, which is what made a turn read as the world sliding under a swinging lens. The
+    // ground track is tighter than the height: sideways a trailing camera reads as drift, while a
+    // bob or a hop lifting the whole frame reads as weight.
+    const groundK = 1 - Math.exp(-dt * (CAMERA.posLambda ?? 34));
+    camBase.x += (target.x - camBase.x) * groundK;
+    camBase.z += (target.z - camBase.z) * groundK;
+    camBase.y += (target.y - camBase.y) * (1 - Math.exp(-dt * (CAMERA.heightLambda ?? 10)));
+    lookTmp.lerp(chaseLook, 1 - Math.exp(-dt * (CAMERA.lookLambda ?? 30)));
   }
   camera.position.copy(camBase);
   camera.lookAt(lookTmp);

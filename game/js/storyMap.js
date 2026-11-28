@@ -222,9 +222,19 @@ export const CAMERA = {
   lookHeight: 1.3,
   fov: 62,
   swoop: 0.75,
-  // Exponential follow rates. Higher is tighter; these are frame-rate independent.
-  posLambda: 18,
-  lookLambda: 22,
+  // Exponential follow rates. Higher is tighter; these are frame-rate independent. The heading is
+  // still the loosest of the three, because it is the one thing that should smooth a turn rather
+  // than report it; the body and the aim sit almost rigidly on top of it so he cannot slide off his
+  // mark in the frame while the lens is catching up.
+  headingLambda: 17,
+  posLambda: 34,
+  lookLambda: 30,
+  // Lead the heading by this fraction of a hard turn, in seconds. Without it the heading follow
+  // settles a steady angle behind a held turn and the camera reads as trailing around the outside
+  // of every corner; with too much the frame swings past him when the turn is released.
+  turnLead: 0.05,
+  // Duplicate smoothing on the height only: a bob or a hop should not lift the whole frame.
+  heightLambda: 10,
   // Extra metres of standoff per m/s, so speed reads as the frame opening up.
   speedPull: 0.05,
 };
