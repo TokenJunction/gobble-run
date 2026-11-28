@@ -618,6 +618,8 @@ function bindUi() {
   }
   const home = document.getElementById('over-home');
   if (home) home.addEventListener('click', showTitle);
+  const takeReward = document.getElementById('reward-go');
+  if (takeReward) takeReward.addEventListener('click', applyReward);
   const titleGo = document.querySelector('#title .go');
   if (titleGo) {
     titleGo.addEventListener('click', () => {
