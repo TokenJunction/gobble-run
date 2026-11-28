@@ -129,8 +129,9 @@ export function createTurkey(atlas) {
     clock += delta;
     const speed = state.speed ?? 14;
     const stride = speed * 1.35;
+    const sneak = state.sneaking ? 1 : 0;
 
-    body.position.y = Math.sin(clock * stride) * (state.airborne ? 0 : 0.045);
+    body.position.y = Math.sin(clock * stride) * (state.airborne ? 0 : 0.045) - sneak * 0.07;
     // Banking into a lane change, and an untracked head turn toward the nearest threat.
     body.rotation.z = Math.sin(clock * stride * 0.5) * 0.05 + (state.lean ?? 0) * 0.16;
     body.rotation.y += ((state.look ?? 0) - body.rotation.y) * Math.min(1, delta * 7);
@@ -162,7 +163,7 @@ export function createTurkey(atlas) {
     const stretchXZ = 1 - squash * 0.09 * hold;
 
     const slide = state.sliding ? 1 : 0;
-    body.rotation.x += (-slide * 0.55 - body.rotation.x) * Math.min(1, delta * 12);
+    body.rotation.x += ((-slide * 0.55 + sneak * 0.12) - body.rotation.x) * Math.min(1, delta * 12);
     body.position.z = slide * 0.18;
     body.scale.y += ((1 - slide * 0.28) * stretchY - body.scale.y) * Math.min(1, delta * 18);
     body.scale.x += (stretchXZ - body.scale.x) * Math.min(1, delta * 18);

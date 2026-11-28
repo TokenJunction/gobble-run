@@ -7,11 +7,12 @@ import { createAtlas, createSky, MODES, TILES } from './palette.js';
 import { createPerfGovernor } from './perfGovernor.js';
 import { createFeel } from './feel.js';
 import { createAudio } from './audioSynth.js';
-import { ACTS, RUN, TURKEY, CHASE, SCORE, CAMERA, actAt, actIndexAt } from './storyMap.js';
+import { ACTS, RUN, TURKEY, CHASE, SCORE, CAMERA, DRIVE, FIELD, BUSH, SEEK, actAt } from './storyMap.js';
 import { createLighting } from './lightingEngine.js';
 import { createPhysics } from './physicsWorld.js';
 import { createTurkey } from './turkeyRig.js';
 import { createChef } from './farmerAI.js';
+import { createField } from './freeField.js';
 import { createSabotage } from './sabotageSystem.js';
 import { drawCards, createDraft } from './pantryDraft.js';
 import { createKillCam } from './killCamBuffer.js';
@@ -52,10 +53,6 @@ camera.lookAt(0, 1.0, -6.4);
 const atlas = createAtlas(renderer);
 const governor = createPerfGovernor(renderer);
 
-const roadMaterial = new THREE.MeshStandardMaterial({
-  map: atlas.tile(TILES.wood, 3, 62),
-  roughness: 0.86,
-});
 const fieldMaterial = new THREE.MeshStandardMaterial({
   color: 0xffffff,
   roughness: 0.96,
@@ -63,18 +60,13 @@ const fieldMaterial = new THREE.MeshStandardMaterial({
   emissiveIntensity: 1,
 });
 
-const road = new THREE.Mesh(new THREE.PlaneGeometry(7.6, 340), roadMaterial);
-road.rotation.x = -Math.PI / 2;
-road.position.set(0, 0.002, -150);
-road.receiveShadow = true;
-scene.add(road);
-
-fieldMaterial.map = atlas.tile(TILES.straw, 70, 110);
-const field = new THREE.Mesh(new THREE.PlaneGeometry(220, 340), fieldMaterial);
-field.rotation.x = -Math.PI / 2;
-field.position.set(0, -0.03, -150);
-field.receiveShadow = true;
-scene.add(field);
+fieldMaterial.map = atlas.tile(TILES.straw, 26, 300);
+// The ground never scrolls: Kip moves across it, and the texture offset follows him.
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(46, FIELD.length + 240), fieldMaterial);
+ground.rotation.x = -Math.PI / 2;
+ground.position.set(0, -0.03, -FIELD.length / 2);
+ground.receiveShadow = true;
+scene.add(ground);
 
 const sky = createSky();
 scene.add(sky.mesh);
@@ -90,6 +82,8 @@ const kip = createTurkey(atlas);
 scene.add(kip.root);
 const chef = createChef(atlas);
 scene.add(chef.root);
+// Hedges, bush patches and the sight lines between them: one field, built once.
+const roamField = createField(scene, atlas);
 
 let sabotage = null;
 let countertop = null;
@@ -128,15 +122,43 @@ function buzz(pattern) {
 
 let touch = null;
 let jumpBuffer = 0;
-const prefersReducedMotion =
-  typeof window.matchMedia === 'function' &&
-  window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const motionQuery =
+  typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+
+function storedSetting(key, fallback = false) {
+  try {
+    const value = localStorage.getItem(key);
+    return value === null ? fallback : value === '1';
+  } catch {
+    return fallback;
+  }
+}
+
+function storeSetting(key, value) {
+  try {
+    localStorage.setItem(key, value ? '1' : '0');
+  } catch {
+    // Private mode or a locked-down browser: the setting still applies for this run.
+  }
+}
+
+let reducedMotion = storedSetting('fowl-reduced-motion', !!(motionQuery && motionQuery.matches));
+let highContrast = storedSetting('fowl-high-contrast');
+let largeUi = storedSetting('fowl-large-ui');
 const NO_SHAKE = { x: 0, y: 0, roll: 0 };
+
+function applyDisplaySettings() {
+  document.body.classList.toggle('reduce-motion', reducedMotion);
+  document.body.classList.toggle('high-contrast', highContrast);
+  document.body.classList.toggle('ui-large', largeUi);
+  hud.settings({ sound: audio.enabled, motion: reducedMotion, contrast: highContrast, scale: largeUi });
+}
 
 // Phones get swipe controls and a line telling them so; the desktop poster stays as it was.
 if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) {
   document.body.classList.add('touch');
 }
+const touchMode = document.body.classList.contains('touch');
 
 const portal = new THREE.Group();
 const ring = new THREE.Mesh(
@@ -156,6 +178,33 @@ const world = {
   screen: 'title',
   distance: 0,
   speed: RUN.startSpeed,
+  vx: 0,
+  throttle: 0,
+  coastRate: DRIVE.start / DRIVE.release,
+  heading: 0,
+  turn: 0,
+  fx: 0,
+  fz: 0,
+  bush: null,
+  noise: null,
+  silasFixX: 0,
+  silasFixZ: 0,
+  silasFixT: 0,
+  silasStun: 0,
+  silasSweep: 0,
+  silasPhase: 'search',
+  silasDeaf: 0,
+  silasWinded: 0,
+  silasCutFast: false,
+  silasCutX: 0,
+  silasCutZ: 0,
+  silasSwingX: 0,
+  silasSwingZ: 0,
+  silasCutLeg: 0,
+  silasCutT: 0,
+  silasCutCd: 0,
+  silasSide: 1,
+  bot: null,
   lane: 1,
   x: 0,
   y: 0,
@@ -165,7 +214,7 @@ const world = {
   slideT: 0,
   dashT: 0,
   dashCd: 0,
-  gap: CHASE.startGap,
+  gap: SEEK.startBack,
   lives: RUN.lives,
   score: 0,
   corn: 0,
@@ -181,6 +230,18 @@ const world = {
   settings: TEMPS[1],
   escaped: false,
   best: 0,
+  suspicion: 0,
+  stealthStatus: 'unseen',
+  hidden: false,
+  hidePrompt: false,
+  sneaking: false,
+  searching: false,
+  turning: false,
+  turnTimer: 0,
+  turnTarget: null,
+  turnPrompt: false,
+  turnProgress: 0,
+  turnCount: 0,
 };
 
 const BASE_MODS = {
@@ -236,8 +297,8 @@ function applyAct(index) {
   fieldMaterial.color.setHex(fieldColors[index] ?? fieldColors[0]);
   const gradient = skyGradients[index] ?? skyGradients[0];
   sky.paint(gradient[0], gradient[1], gradient[2]);
-  roadMaterial.map = atlas.tile(TILES[act.floor], 3, 62);
-  roadMaterial.needsUpdate = true;
+  fieldMaterial.map = atlas.tile(TILES[act.floor], 26, 300);
+  fieldMaterial.needsUpdate = true;
   lighting.apply(countertop ? countertop.mode : 'hearth', act);
   if (sabotage) sabotage.setAct(index);
 }
@@ -245,6 +306,38 @@ function applyAct(index) {
 function resetWorld() {
   world.distance = 0;
   world.speed = RUN.startSpeed;
+  world.vx = 0;
+  world.throttle = 0;
+  world.coastRate = DRIVE.start / DRIVE.release;
+  world.heading = 0;
+  world.turn = 0;
+  world.fx = 0;
+  world.fz = 0;
+  world.bush = null;
+  world.noise = null;
+  world.silasFixX = 0;
+  world.silasFixZ = 0;
+  world.silasFixT = 0;
+  world.silasStun = 0;
+  world.silasSweep = 0;
+  world.silasPhase = 'search';
+  world.silasDeaf = 0;
+  world.silasWinded = 0;
+  world.silasCutFast = false;
+  world.silasCutX = 0;
+  world.silasCutZ = 0;
+  world.silasSwingX = 0;
+  world.silasSwingZ = 0;
+  world.silasCutLeg = 0;
+  world.silasCutT = 0;
+  world.silasCutCd = 0;
+  world.silasSide = 1;
+  // He watched the bird break for the gate: the chase starts with a fix, not a blind walk. Without it
+  // he is forty metres back, outside his own twenty-four metre sight, and never rejoins the race.
+  world.silasFixX = 0;
+  world.silasFixZ = 0;
+  world.silasFixT = SEEK.fixTime;
+  world.bot = null;
   world.lane = 1;
   world.x = 0;
   world.y = 0;
@@ -254,7 +347,7 @@ function resetWorld() {
   world.slideT = 0;
   world.dashT = 0;
   world.dashCd = 0;
-  world.gap = CHASE.startGap;
+  world.gap = SEEK.startBack;
   world.lives = RUN.lives;
   world.score = 0;
   world.corn = 0;
@@ -271,6 +364,20 @@ function resetWorld() {
   world.time = 0;
   world.escaped = false;
   world.settings = countertop ? countertop.settings : TEMPS[1];
+  world.suspicion = 0;
+  world.stealthStatus = 'unseen';
+  world.hidden = false;
+  world.hidePrompt = false;
+  world.sneaking = false;
+  world.searching = false;
+  world.turning = false;
+  world.turnTimer = 0;
+  world.turnTarget = null;
+  world.turnPrompt = false;
+  world.turnProgress = 0;
+  world.turnCount = 0;
+  kip.setVisible(true);
+  document.body.classList.remove('spotted');
 
   Object.assign(mods, BASE_MODS);
   custom.apply(mods);
@@ -284,7 +391,7 @@ function resetWorld() {
   if (physics) {
     physics.knives.slice().forEach((knife) => physics.removeKnife(knife));
   }
-  chef.reset();
+  chef.reset(0);
   killCam.reset();
   feel.reset();
   audio.resetParryScale();
@@ -303,12 +410,136 @@ function startRun() {
   swoopT = 0;
   swoopFrom.copy(camera.position);
   swoopLook.set(1.7, 1.0, -5.6);
+  const usingTouch = document.body.classList.contains('touch');
+  hud.hint(
+    usingTouch
+      ? 'Swipe to steer · tap parry · up flutter · down slide'
+      : 'W/S throttle · A/D turn · Space flutter · C slide · Shift dash · Ctrl quiet · E bushes',
+    7000,
+  );
+  photoTag.style.opacity = '0';
   hud.status('Run for the trees');
+}
+
+function pauseGame() {
+  if (world.screen !== 'play') return;
+  world.screen = 'paused';
+  hud.show('paused');
+  photoTag.style.opacity = '1';
+  audio.bed(false);
+  audio.suspend();
+  applyDisplaySettings();
+}
+
+function resumeGame() {
+  if (world.screen !== 'paused') return;
+  world.screen = 'play';
+  hud.show('play');
+  photoTag.style.opacity = '0';
+  audio.resume();
+  audio.bed(true);
+}
+
+function showTitle() {
+  resetWorld();
+  world.screen = 'title';
+  world.suspicion = 0;
+  world.stealthStatus = 'unseen';
+  world.hidden = false;
+  world.hidePrompt = false;
+  kip.setVisible(true);
+  hud.show('title');
+  hud.hideHint();
+  chef.root.visible = false;
+  countertop.group.visible = true;
+  photoTag.style.opacity = '0';
+  audio.bed(false);
+  audio.suspend();
+  feel.setSlowmo(1);
+  hud.titleStats(world.best, `${countertop.settings.label} · ${MODES[countertop.mode].name}`);
+}
+
+function bindUi() {
+  const prompt = hud.el.actionPrompt;
+  if (prompt) {
+    prompt.addEventListener('click', () => {
+      if (world.screen !== 'play') return;
+      if (world.hidden) popOut();
+      else tryHide();
+    });
+  }
+  const pauseButton = document.getElementById('hud-pause');
+  if (pauseButton) pauseButton.addEventListener('click', pauseGame);
+  const resume = document.getElementById('pause-resume');
+  if (resume) resume.addEventListener('click', resumeGame);
+  const restart = document.getElementById('pause-restart');
+  if (restart) {
+    restart.addEventListener('click', () => {
+      audio.unlock();
+      startRun();
+    });
+  }
+  const sound = document.getElementById('pause-sound');
+  if (sound) {
+    sound.addEventListener('click', () => {
+      audio.toggle();
+      applyDisplaySettings();
+    });
+  }
+  const motion = document.getElementById('pause-motion');
+  if (motion) {
+    motion.addEventListener('click', () => {
+      reducedMotion = !reducedMotion;
+      storeSetting('fowl-reduced-motion', reducedMotion);
+      applyDisplaySettings();
+    });
+  }
+  const contrast = document.getElementById('pause-contrast');
+  if (contrast) {
+    contrast.addEventListener('click', () => {
+      highContrast = !highContrast;
+      storeSetting('fowl-high-contrast', highContrast);
+      applyDisplaySettings();
+    });
+  }
+  const scale = document.getElementById('pause-scale');
+  if (scale) {
+    scale.addEventListener('click', () => {
+      largeUi = !largeUi;
+      storeSetting('fowl-large-ui', largeUi);
+      applyDisplaySettings();
+    });
+  }
+  const again = document.getElementById('over-again');
+  if (again) {
+    again.addEventListener('click', () => {
+      audio.unlock();
+      startRun();
+    });
+  }
+  const home = document.getElementById('over-home');
+  if (home) home.addEventListener('click', showTitle);
+  const titleGo = document.querySelector('#title .go');
+  if (titleGo) {
+    titleGo.addEventListener('click', () => {
+      if (world.screen === 'title') startRun();
+    });
+  }
+  const titleScreen = document.getElementById('title');
+  if (titleScreen) {
+    titleScreen.addEventListener('pointerdown', (event) => {
+      if (world.screen !== 'title') return;
+      // The poster has its own controls; the open countertop to its right is a start button.
+      if (event.target.closest('.poster, .counter-legend')) return;
+      startRun();
+    });
+  }
 }
 
 /* ------------------------------------------------------------------ actions */
 
 function jump() {
+  if (world.hidden) return;
   if (world.airborne) {
     // 100 ms of grace, so a press just before landing still counts.
     jumpBuffer = 0.1;
@@ -321,7 +552,7 @@ function jump() {
 }
 
 function slide() {
-  if (world.sliding) return;
+  if (world.hidden || world.sliding) return;
   world.sliding = true;
   world.slideT = TURKEY.slideTime;
   if (world.airborne) {
@@ -330,37 +561,88 @@ function slide() {
 }
 
 function dash() {
-  if (world.dashCd > 0) return;
+  if (world.hidden || world.dashCd > 0) return;
   world.dashT = RUN.dashTime;
   world.dashCd = RUN.dashCooldown * mods.dashCooldown;
+  makeNoise(SEEK.hearRun);
   audio.dash();
   feel.punch(0.02, 0.06);
   hud.callout('PANIC BURN', 'gold');
 }
 
 function gobble() {
+  if (world.hidden) {
+    // A gobble from under a bush is the pop-out, noise and all.
+    popOut();
+    return;
+  }
   world.gobbles += 1;
   world.score += SCORE.gobble;
-  world.gap = Math.min(14, world.gap + CHASE.gobbleGap);
+  makeNoise(SEEK.hearGobble);
   world.gobbleFlash = 0.3;
   audio.gobble();
 
   // Taunting within a breath of a dodge pays more than taunting into the wind.
   if (world.time - (world.lastDodge ?? -99) < 1.5) {
     world.score += 150;
-    world.gap = Math.min(14, world.gap + 0.4);
     hud.callout('CHEEKY +150', 'gold');
     feel.punch(0.02, 0.1);
   } else {
     hud.callout(`WAR GOBBLE +${SCORE.gobble}`, 'gold');
   }
-  if (particles) particles.burst(world.x, world.y + 1.1, 0, 14, 3.2, 3.4);
+  if (particles) particles.burst(world.fx, world.y + 1.1, world.fz, 14, 3.2, 3.4);
 }
 
-function changeLane(direction) {
-  const next = Math.max(0, Math.min(2, world.lane + direction));
-  if (next === world.lane) return;
-  world.lane = next;
+/** Any loud thing Kip does is a fresh point for Silas to walk to, inside its own radius. */
+function makeNoise(radius) {
+  world.noise = { x: world.fx, z: world.fz, radius, t: 0.7 };
+}
+
+/** The bush Kip is standing in, if any: the only cover in the field. */
+function bushHere() {
+  return roamField.bushAt(world.fx, world.fz);
+}
+
+/** Ducks into the bush underfoot. Hiding is quiet; leaving it is not. */
+function tryHide() {
+  if (world.screen !== 'play' || world.hidden) return;
+  const bush = bushHere();
+  if (!bush) return;
+  world.bush = bush;
+  world.hidden = true;
+  world.hidePrompt = false;
+  kip.setVisible(false);
+  audio.hide();
+  hud.callout('HIDDEN', 'cyan');
+  hud.status('Hold still. He is listening for you.');
+}
+
+/** Out of cover without the noise: deaths, wins and drafts are not a pop-out. */
+function leaveCover() {
+  if (!world.hidden) return;
+  world.hidden = false;
+  world.bush = null;
+  kip.setVisible(true);
+}
+
+/** There is no quiet exit: the pop is the cost of leaving cover. */
+function popOut() {
+  if (!world.hidden) return;
+  leaveCover();
+  makeNoise(SEEK.hearPop);
+  audio.gobble();
+  audio.whoosh();
+  hud.callout('GOBBLE!', 'gold');
+  hud.status('That carried 26 metres. Run.');
+}
+
+// The oven turn belongs to the old lane build; the field has no dials to work.
+function cancelTurn() {
+  world.turning = false;
+  world.turnTimer = 0;
+  world.turnTarget = null;
+  world.turnProgress = 0;
+  world.turnPrompt = false;
 }
 
 /** How frightened Kip should look, from whatever is actually near him. */
@@ -369,7 +651,7 @@ function dangerLevel() {
   for (const knife of physics.knives) {
     if (!knife.alive || knife.parried) continue;
     const t = knife.body.translation();
-    const away = Math.hypot(t.x - world.x, t.z);
+    const away = Math.hypot(t.x - world.x, t.z - world.fz);
     if (away < nearest) nearest = away;
   }
   const fromBlade = Math.max(0, Math.min(1, (9 - nearest) / 7));
@@ -384,8 +666,8 @@ function lookAtThreat() {
   for (const knife of physics.knives) {
     if (!knife.alive || knife.parried) continue;
     const t = knife.body.translation();
-    if (t.z > 2) continue;
-    const away = Math.hypot(t.x - world.x, t.z);
+    if (t.z > world.fz + 2) continue;
+    const away = Math.hypot(t.x - world.x, t.z - world.fz);
     if (away < distance) {
       distance = away;
       nearest = t;
@@ -402,14 +684,72 @@ function takeHit() {
   if (world.invuln > 0 || world.screen !== 'play') return;
   world.lives -= 1;
   world.invuln = RUN.invulnerable;
-  world.gap -= CHASE.hitGap;
+  // A hit throws Kip back along the ground he already covered, never through a hedge.
+  world.fx = Math.max(
+    -FIELD.halfWidth + 1.2,
+    Math.min(FIELD.halfWidth - 1.2, world.fx - Math.sin(world.heading) * CHASE.hitGap),
+  );
+  world.fz += Math.cos(world.heading) * CHASE.hitGap;
   combat.breakCombo();
   world.combo = combat.combo;
   world.parriedFlash = 0;
   feel.punch(0.07, 0.36);
   audio.hit();
   hud.callout('HIT', 'red');
-  if (particles) particles.burst(world.x, world.y + 0.9, 0, 20, 4, 4);
+  if (particles) particles.burst(world.x, world.y + 0.9, world.fz, 20, 4, 4);
+  if (world.lives <= 0) die();
+}
+
+/** The hedge is not a wall to lean on: it costs a life and throws him back into the field. */
+function bumpHedge(side) {
+  if (world.invuln > 0 || world.screen !== 'play') return;
+  world.fx = side * (FIELD.halfWidth - 1.6);
+  world.fz += 3;
+  world.lives -= 1;
+  world.invuln = RUN.invulnerable;
+  combat.breakCombo();
+  world.combo = combat.combo;
+  feel.punch(0.07, 0.3);
+  audio.hit();
+  hud.callout('THE HEDGE', 'red');
+  if (particles) particles.burst(world.fx, 1.2, world.fz, 18, 4.4, 3.6);
+  if (world.lives <= 0) die();
+}
+
+/** A catch, not a parry: he has to reach Kip, and Kip is thrown twelve metres clear of him. */
+function caughtBySilas() {
+  const awayX = world.fx - chef.root.position.x;
+  const awayZ = world.fz - chef.root.position.z;
+  const away = Math.hypot(awayX, awayZ) || 1;
+  world.lives -= 1;
+  // A catch gives more grace than a blade does: enough to be on the move before he can start again.
+  world.invuln = Math.max(RUN.invulnerable, SEEK.catchGrace);
+  world.silasStun = SEEK.recover;
+  world.silasFixT = 0;
+  world.silasCutT = 0;
+  world.silasCutFast = false;
+  world.silasCutCd = SEEK.cutCooldown;
+  world.silasSweep = SEEK.afterCatchSweep;
+  // He is winded and cursing: a thrown bird is silent to him for the whole recovery, so only sight
+  // or a deliberate gobble can start the next chase.
+  world.silasDeaf = SEEK.recover + SEEK.afterCatchSweep;
+  world.silasWinded = SEEK.recover;
+  // Down the field, never into a hedge or back past the start line: a catch must not cost a second
+  // life or a metre of progress on top of the life it already took.
+  world.fz -= SEEK.clearBack;
+  world.fx = Math.max(
+    -FIELD.halfWidth + 1,
+    Math.min(FIELD.halfWidth - 1, world.fx + (awayX / away) * 3),
+  );
+  // He stumbles back the other way, so the catch leaves a real gap however he came at Kip.
+  const recoil = Math.sign(chef.root.position.z - world.fz) || 1;
+  chef.root.position.z += recoil * SEEK.staggerBack;
+  combat.breakCombo();
+  world.combo = combat.combo;
+  world.parriedFlash = 0;
+  feel.punch(0.09, 0.4);
+  audio.hit();
+  if (particles) particles.burst(world.fx, world.y + 0.9, world.fz, 24, 4.6, 4.2);
   if (world.lives <= 0) die();
 }
 
@@ -466,14 +806,14 @@ function resolveDeflection(knife) {
   physics.parryKnife(knife, { x: aim.x * speed, y: Math.max(5, aim.y * speed), z: aim.z * speed });
 
   world.parries += 1;
-  world.gap = Math.min(14, world.gap + (result.outcome === 'perfect' ? 0.9 : 0.5));
+  makeNoise(SEEK.hearRun);
   world.score += Math.round(result.points * (1 + mods.scoreScale) * (combat.overdrive ? 2 : 1));
   world.parriedFlash = 1;
   world.lastDodge = world.time;
   if (result.dashReset) world.dashCd = 0;
-  if (mods.parryStun) world.gap = Math.min(14, world.gap + 1.1);
 
   feel.punch(result.outcome === 'perfect' ? 0.038 : 0.02, result.outcome === 'perfect' ? 0.3 : 0.16);
+  if (world.turning) feel.setSlowmo(0.35, 0.9);
   audio.parry(combat.combo);
   buzz(result.outcome === 'perfect' ? 18 : 10);
   hud.callout(result.outcome === 'perfect' ? 'PERFECT DEFLECTION' : 'DEFLECTED', 'cyan');
@@ -495,7 +835,7 @@ function resolveDeflection(knife) {
 
 /** A click opens the window; the blade you aimed at is caught in the same frame if it is there. */
 function tryParry() {
-  if (!physics || world.screen !== 'play') return;
+  if (!physics || world.screen !== 'play' || world.hidden) return;
   if (!combat.triggerParry()) return;
   const blade = aimBlade() || nearbyBlade(2.6);
   if (blade) resolveDeflection(blade);
@@ -507,7 +847,6 @@ function onHazard(kind) {
   if (kind === 'corn') {
     world.corn += 1;
     world.score += SCORE.corn * mods.cornValue;
-    world.gap = Math.min(14, world.gap + CHASE.cornGap * mods.cornGap);
     audio.pickup();
     return;
   }
@@ -523,6 +862,7 @@ function onHazard(kind) {
 
 function die() {
   if (world.screen !== 'play') return;
+  cancelTurn();
   world.screen = 'dying';
   world.escaped = false;
   dyingTimer = 0;
@@ -536,6 +876,8 @@ function die() {
 
 function escapeWin() {
   if (world.screen !== 'play') return;
+  leaveCover();
+  cancelTurn();
   world.screen = 'dying';
   world.escaped = true;
   dyingTimer = 0;
@@ -609,14 +951,32 @@ function updateCamera(dt) {
     return;
   }
 
+  if (world.turning && world.turnTarget) {
+    const oven = world.turnTarget;
+    const side = world.x <= oven.x ? -1 : 1;
+    camera.position.lerp(
+      scratch.set(oven.x + side * 1.7, 2.0, 3.25),
+      Math.min(1, dt * 10),
+    );
+    camera.lookAt(oven.x, 1.15, Math.min(0, oven.z + 1.2));
+    camBase.copy(camera.position);
+    const turnShake = reducedMotion ? NO_SHAKE : feel.offset();
+    camera.position.x += turnShake.x;
+    camera.position.y += turnShake.y;
+    camera.rotation.z += turnShake.roll;
+    return;
+  }
+
   const view = CAMERAS[camMode] ?? CAMERAS[0];
-  const targetX = world.x * 0.55;
-  // Lower to the ground while gliding, and widen the lens on a dash or under overdrive: speed reads
-  // as speed because the frame changes shape, not because a number goes up.
+  const headX = Math.sin(world.heading);
+  const headZ = -Math.cos(world.heading);
+  // The camera sits behind the heading, so a turn shows the field turning with Kip. In cover it pulls
+  // in to BUSH.camBack: the bush becomes the frame.
+  const back = (world.hidden ? BUSH.camBack : CAMERA.back) + view.back + mods.camBack;
   const target = scratch.set(
-    targetX,
-    CAMERA.height + view.height + world.y * 0.42 - (world.airborne ? 0.35 : 0),
-    CAMERA.back + view.back + mods.camBack,
+    world.fx - headX * back,
+    CAMERA.height + view.height + world.y * 0.42 - (world.airborne ? 0.35 : 0) + (world.hidden ? 0.5 : 0),
+    world.fz - headZ * back,
   );
 
   const speedFov = BASE_FOV + (world.dashT > 0 || combat.overdrive ? 8 : 0);
@@ -624,11 +984,16 @@ function updateCamera(dt) {
     camera.fov += (speedFov - camera.fov) * Math.min(1, dt * 6);
     camera.updateProjectionMatrix();
   }
-  chaseLook.set(
-    world.x * 0.72,
-    CAMERA.lookHeight + view.look + world.y * 0.6,
-    CAMERA.lookAhead,
-  );
+  if (world.hidden && world.gap < 32) {
+    // The peek: from inside a bush the camera turns to watch him coming instead of staring ahead.
+    chaseLook.set(chef.root.position.x, 1.5, chef.root.position.z);
+  } else {
+    chaseLook.set(
+      world.fx + headX * 9,
+      CAMERA.lookHeight + view.look + world.y * 0.6,
+      world.fz + headZ * 9,
+    );
+  }
 
   // The follow lerps a base position that the shake is added on top of, so a hit can never drag
   // the framing off its resting point the way lerping from a shaken position would.
@@ -643,27 +1008,76 @@ function updateCamera(dt) {
   camera.position.copy(camBase);
   camera.lookAt(lookTmp);
 
-  const shake = prefersReducedMotion ? NO_SHAKE : feel.offset();
+  const shake = reducedMotion ? NO_SHAKE : feel.offset();
   camera.position.x += shake.x;
   camera.position.y += shake.y;
-  camera.rotation.z += shake.roll;
+  camera.rotation.z += shake.roll + world.turn * 0.04;
 }
 
 function playUpdate(dt) {
   world.time += dt;
 
+  const sneaking = (held.has('ControlLeft') || held.has('ControlRight')) && !world.hidden;
+  world.sneaking = sneaking;
+
+  // Free control: the throttle is the only thing that moves Kip, and the stick turns his heading.
+  // Releasing coasts him to a stop inside DRIVE.release; a bush caps him to a shuffle.
+  const bot = simulating ? world.bot : null;
   const dashFactor = world.dashT > 0 ? RUN.dashBoost : 1;
-  const ramp = Math.min(RUN.maxSpeed, RUN.startSpeed + world.distance * 0.0132);
-  world.speed = ramp * dashFactor * world.settings.speed * (combat.overdrive ? 1.3 : 1);
-  world.distance += world.speed * dt;
-  world.score +=
-    world.speed * dt * SCORE.perMetre * (1 + mods.scoreScale) * (combat.overdrive ? 2 : 1);
+  const gate = dashFactor * world.settings.speed * (combat.overdrive ? 1.3 : 1) * (sneaking ? 0.72 : 1);
+  const top = world.hidden
+    ? BUSH.hiddenSpeed
+    : Math.min(DRIVE.max, DRIVE.start + world.distance * 0.0132) * gate;
+  const throttle = bot
+    ? bot.throttle
+    : (held.has('KeyW') || held.has('ArrowUp') ? 1 : 0) -
+        (held.has('KeyS') || held.has('ArrowDown') ? 1 : 0) ||
+      (touchMode ? 1 : 0);
+  const reverseTop = world.hidden ? BUSH.hiddenSpeed * 0.6 : DRIVE.reverse * gate;
+  const targetSpeed = throttle > 0 ? top : throttle < 0 ? -reverseTop : 0;
+  const toward = targetSpeed - world.speed;
+  // Released, he stops on a flat brake sized when the throttle let go, so the stop takes DRIVE.release
+  // at whatever speed he was carrying, rather than trailing off as a decay.
+  if (throttle !== 0) world.coastRate = Math.abs(world.speed) / DRIVE.release;
+  const rate =
+    throttle === 0
+      ? world.coastRate || DRIVE.accel
+      : Math.abs(targetSpeed) > Math.abs(world.speed)
+        ? DRIVE.accel * gate
+        : DRIVE.brake;
+  world.speed += Math.sign(toward) * Math.min(Math.abs(toward), rate * dt);
+  if (throttle === 0 && Math.abs(world.speed) < 0.05) world.speed = 0;
+  world.throttle = throttle;
 
-  world.gap -= CHASE.decay * dt;
-  world.gap = Math.min(14, world.gap);
+  // The heading does the steering: no strafe, no lanes, and the camera rides behind it.
+  const turnInput = bot
+    ? Math.max(-1, Math.min(1, bot.turn ?? 0))
+    : (held.has('KeyD') || held.has('ArrowRight') ? 1 : 0) -
+      (held.has('KeyA') || held.has('ArrowLeft') ? 1 : 0);
+  world.heading += turnInput * DRIVE.turn * dt * (world.hidden ? 0.5 : 1);
+  world.turn += (turnInput - world.turn) * Math.min(1, dt * 8);
 
-  const targetX = RUN.lanes[world.lane];
-  world.x += (targetX - world.x) * Math.min(1, dt * RUN.laneEase * mods.laneEase);
+  const headX = Math.sin(world.heading);
+  const headZ = -Math.cos(world.heading);
+  world.fx += headX * world.speed * dt;
+  world.fz += headZ * world.speed * dt;
+
+  // Distance is measured toward the gate only: turning and reversing earn nothing.
+  world.distance = Math.max(world.distance, -world.fz);
+  const gained = Math.max(0, -headZ * world.speed) * dt;
+  world.score += gained * SCORE.perMetre * (1 + mods.scoreScale) * (combat.overdrive ? 2 : 1);
+
+  // The hedge at either edge is solid: it costs a life and throws Kip back into the field.
+  if (world.fx < -FIELD.halfWidth) {
+    world.fx = -FIELD.halfWidth;
+    bumpHedge(-1);
+  } else if (world.fx > FIELD.halfWidth) {
+    world.fx = FIELD.halfWidth;
+    bumpHedge(1);
+  }
+  if (world.fz > 0) world.fz = 0;
+  world.x = world.fx;
+  world.lane = world.fx < -3.7 ? 0 : world.fx > 3.7 ? 2 : 1;
 
   if (world.airborne) {
     world.vy += TURKEY.gravity * mods.gravity * dt;
@@ -708,15 +1122,16 @@ function playUpdate(dt) {
   world.combo = combat.combo;
   world.parryGlow = combat.parryCooldown <= 0 ? 1 : 0;
 
-  kip.root.position.set(world.x, world.y, 0);
-  kip.root.rotation.y = (RUN.lanes[world.lane] - world.x) * 0.12;
+  kip.root.position.set(world.fx, world.y, world.fz);
+  kip.root.rotation.y = -world.heading - world.turn * 0.16;
   kip.update(dt, {
     airborne: world.airborne,
     sliding: world.sliding,
     dashing: world.dashT > 0,
     speed: world.speed,
+    sneaking: world.sneaking,
     parried: world.parriedFlash > 0,
-    lean: Math.max(-1, Math.min(1, (RUN.lanes[world.lane] - world.x) * 0.8)),
+    lean: Math.max(-1, Math.min(1, world.turn)),
     look: lookAtThreat(),
     panic: dangerLevel(),
     gobble: (world.gobbleFlash ?? 0) > 0,
@@ -726,14 +1141,12 @@ function playUpdate(dt) {
 
   sabotage.update(
     dt,
-    world.distance,
-    world.speed,
-    { x: world.x, y: world.y, z: 0, sliding: world.sliding, lane: world.lane },
+    { x: world.fx, y: world.y, z: world.fz, sliding: world.sliding, hidden: world.hidden },
     onHazard,
   );
 
   if (physics) {
-    const contacts = physics.step(dt, { x: world.x, y: world.y, z: 0 }, 0.72);
+    const contacts = physics.step(dt, { x: world.fx, y: world.y, z: world.fz }, 0.72);
     for (const contact of contacts) {
       if (contact.kind === 'knife' && !contact.knife.parried) {
         physics.removeKnife(contact.knife);
@@ -743,17 +1156,225 @@ function playUpdate(dt) {
     }
   }
 
-  const chefOut = chef.update(dt, {
-    kip: { x: world.x, z: 0 },
-    gap: world.gap,
-    pressure: 1 - Math.min(1, world.gap / 9),
-  });
+  // ---- the hunt ------------------------------------------------------------------------------
+  // He is a hunter in the same field: he walks toward the gate, sees 24 m down a 70° cone, hears a
+  // run at 20 m (4 m if Kip is quiet), and comes for the last spot he saw or heard.
+  const silas = chef.root.position;
+  const toKipX = world.fx - silas.x;
+  const toKipZ = world.fz - silas.z;
+  const toKip = Math.hypot(toKipX, toKipZ);
+  world.gap = toKip;
+
+  let seen = false;
+  if (!world.hidden && toKip > 0.01 && toKip <= SEEK.sight) {
+    const lookX = Math.sin(chef.root.rotation.y);
+    const lookZ = Math.cos(chef.root.rotation.y);
+    const facing = (toKipX * lookX + toKipZ * lookZ) / toKip;
+    if (facing > Math.cos(SEEK.cone / 2)) {
+      seen = !roamField.blocksSight(silas.x, silas.z, world.fx, world.fz, sabotage.items);
+    }
+  }
+
+  if (world.noise) {
+    world.noise.t -= dt;
+    if (world.noise.t <= 0) world.noise = null;
+  }
+  let heard = null;
+  if (world.noise) {
+    if (Math.hypot(world.noise.x - silas.x, world.noise.z - silas.z) <= world.noise.radius) heard = world.noise;
+  } else if (!world.hidden && world.silasDeaf <= 0) {
+    if (toKip <= (sneaking ? SEEK.hearSneak : SEEK.hearRun)) heard = { x: world.fx, z: world.fz };
+  }
+
+  const hadFix = world.silasFixT > 0;
+  if (seen || heard) {
+    world.silasFixX = seen ? world.fx : heard.x;
+    world.silasFixZ = seen ? world.fz : heard.z;
+    world.silasFixT = SEEK.fixTime;
+    // One shout per acquisition, not one per frame of the same sighting.
+    if (!hadFix && world.silasSweep <= 0 && world.time - (world.silasCallAt ?? -99) > 2.5) {
+      world.silasCallAt = world.time;
+      // If he is behind a running bird he cannot cut it off, and the shout is the only way to see him.
+      const along = (world.fx - silas.x) * headX + (world.fz - silas.z) * headZ;
+      const onTail = along > 2 && world.speed > SEEK.cutMaxSpeed && toKip < SEEK.tailWarn;
+      hud.callout(onTail ? "HE'S ON YOUR TAIL" : "HE'S COMING", 'red');
+      audio.alert(1);
+    }
+  } else if (world.silasFixT > 0) {
+    if (!world.hidden && world.silasWinded <= 0 && toKip <= SEEK.track) {
+      // A chase does not lose a bird it can still see: the fix follows Kip while he is this close.
+      world.silasFixX = world.fx;
+      world.silasFixZ = world.fz;
+      world.silasFixT = Math.max(world.silasFixT, 1.5);
+    } else {
+      world.silasFixT = Math.max(0, world.silasFixT - dt);
+    }
+    if (world.silasFixT === 0) {
+      hud.callout("HE'S SEARCHING", 'gold');
+      audio.search();
+    }
+  }
+
+  if (world.silasStun > 0) world.silasStun -= dt;
+  if (world.silasSweep > 0) world.silasSweep -= dt;
+  if (world.silasDeaf > 0) world.silasDeaf -= dt;
+  if (world.silasWinded > 0) world.silasWinded -= dt;
+  if (world.silasCutT > 0) world.silasCutT -= dt;
+  if (world.silasCutCd > 0) world.silasCutCd -= dt;
+
+  let mode = 'search';
+  let speed = SEEK.searchSpeed;
+  let target = { x: world.silasFixX * 0.5, z: -FIELD.length };
+  let sweeping = world.silasSweep > 0;
+
+  if (world.silasFixT > 0 && !sweeping) {
+    // Along Kip's travel line: positive means Kip is ahead of him, negative means he is ahead of Kip.
+    const along = toKipX * headX + toKipZ * headZ;
+    if (world.silasCutT > 0) {
+      // The wide line has two legs: swing out level with Kip so the run never passes through him,
+      // then cross in front to a spot he can see, and turn back from there.
+      const legX = world.silasCutLeg === 0 ? world.silasSwingX : world.silasCutX;
+      const legZ = world.silasCutLeg === 0 ? world.silasSwingZ : world.silasCutZ;
+      mode = 'cut';
+      speed = world.silasCutFast ? SEEK.cutFastSpeed : SEEK.cutSpeed;
+      target = { x: legX, z: legZ };
+      const arrived = Math.hypot(legX - silas.x, legZ - silas.z) < SEEK.cutArrive;
+      if (world.silasCutFast) {
+        // He does not charge a bird doing thirty: he plants himself just off the road it is on,
+        // close enough to read as a block, far enough that a straight run clears him.
+        if (arrived) {
+          if (world.silasCutLeg === 0) world.silasCutLeg = 1;
+          else {
+            speed = 0.6;
+            if (toKip < 8.5) world.silasCutT = 0;
+          }
+        }
+      } else if (arrived) {
+        if (world.silasCutLeg === 0) {
+          world.silasCutLeg = 1;
+        } else {
+          world.silasCutT = 0;
+        }
+      }
+    } else if (
+      along > 0 &&
+      !world.hidden &&
+      world.speed >= SEEK.cutFastMin &&
+      world.silasCutCd <= 0 &&
+      toKip <= (SEEK.cutFastSpeed - world.speed) * SEEK.cutFastLead + 1.5
+    ) {
+      // He is on the tail of a fast bird. He cannot run through it: he swings wide of its shoulder
+      // and crosses the nose from the side, then plants himself on the line it is already on.
+      const side = world.silasSide;
+      world.silasSwingX = Math.max(
+        -FIELD.halfWidth + 1.5,
+        Math.min(FIELD.halfWidth - 1.5, world.fx + headX * world.speed * SEEK.cutFastLead * 0.5 + Math.cos(world.heading) * 9 * side),
+      );
+      world.silasSwingZ =
+        world.fz + headZ * world.speed * SEEK.cutFastLead * 0.5 + Math.sin(world.heading) * 9 * side;
+      world.silasCutX = Math.max(
+        -FIELD.halfWidth + 1.5,
+        Math.min(
+          FIELD.halfWidth - 1.5,
+          world.fx + headX * world.speed * SEEK.cutFastLead + Math.cos(world.heading) * SEEK.cutFastPlant * side,
+        ),
+      );
+      world.silasCutZ =
+        world.fz + headZ * world.speed * SEEK.cutFastLead + Math.sin(world.heading) * SEEK.cutFastPlant * side;
+      world.silasCutLeg = 0;
+      world.silasSide = -side;
+      world.silasCutT = SEEK.cutFastLead + 0.6;
+      world.silasCutCd = SEEK.cutFastCd;
+      world.silasCutFast = true;
+      mode = 'cut';
+      speed = SEEK.cutFastSpeed;
+      target = { x: world.silasCutX, z: world.silasCutZ };
+      hud.callout("HE'S CUTTING YOU OFF", 'red');
+      audio.alert(1);
+    } else if (
+      along > SEEK.cutTrigger &&
+      !world.hidden &&
+      world.speed < SEEK.cutMaxSpeed &&
+      world.silasCutCd <= 0
+    ) {
+      // He cannot outrun a sprinting bird from behind, so he takes the corner and comes back at it.
+      const side = world.silasSide;
+      const rightX = Math.cos(world.heading);
+      const rightZ = Math.sin(world.heading);
+      world.silasSwingX = Math.max(
+        -FIELD.halfWidth + 1.5,
+        Math.min(FIELD.halfWidth - 1.5, world.fx + rightX * SEEK.cutSwing * side + headX * 2),
+      );
+      world.silasSwingZ = world.fz + rightZ * SEEK.cutSwing * side + headZ * 2;
+      world.silasCutX = Math.max(
+        -FIELD.halfWidth + 1.5,
+        Math.min(FIELD.halfWidth - 1.5, world.fx + headX * SEEK.cutAhead + rightX * SEEK.cutSide * side),
+      );
+      world.silasCutZ = world.fz + headZ * SEEK.cutAhead + rightZ * SEEK.cutSide * side;
+      world.silasCutLeg = 0;
+      world.silasCutT = SEEK.cutTime;
+      world.silasCutCd = SEEK.cutCooldown;
+      world.silasCutFast = false;
+      world.silasSide = -side;
+      mode = 'cut';
+      speed = SEEK.cutSpeed;
+      target = { x: world.silasCutX, z: world.silasCutZ };
+      hud.callout("HE'S CUTTING YOU OFF", 'red');
+      audio.alert(1);
+    } else {
+      // A lost bird is a straight line: he runs the field at a sprint until he is back on the tail,
+      // then has to walk it in. Sprints are the only way a man stays in a race with a bird.
+      const sprint = toKip > SEEK.sprintAt && world.speed > SEEK.cutMaxSpeed;
+      mode = sprint ? 'sprint' : 'charge';
+      speed = sprint ? SEEK.sprintSpeed : SEEK.chaseSpeed;
+      target = { x: world.silasFixX, z: world.silasFixZ };
+      if (!seen && Math.hypot(target.x - silas.x, target.z - silas.z) < 1.4) {
+        // He reached the spot and nothing is here: a standing search, then on toward the gate.
+        world.silasFixT = 0;
+        world.silasSweep = SEEK.searchPause;
+        sweeping = true;
+        hud.callout("HE'S SEARCHING", 'gold');
+        audio.search();
+      }
+    }
+  }
+  if (sweeping) {
+    mode = 'search';
+    speed = 0;
+    target = { x: silas.x, z: silas.z };
+  } else if (world.silasFixT <= 0 && world.silasStun <= 0 && world.speed > SEEK.cutMaxSpeed) {
+    // He lost the bird but not the race: there is one gate, and he can run for it.
+    mode = 'search';
+    speed = SEEK.sprintSpeed;
+    target = { x: 0, z: -FIELD.length };
+  }
+  world.silasMode = mode;
+  world.silasPhase = sweeping ? 'sweep' : mode;
+
+  if (!world.hidden && world.invuln <= 0 && world.silasStun <= 0 && toKip < SEEK.catchRadius) {
+    hud.callout("HE'S ON YOU", 'red');
+    audio.alert(2);
+    caughtBySilas();
+  }
+
+  const armed =
+    mode === 'chase' &&
+    !sweeping &&
+    !world.hidden &&
+    world.silasStun <= 0 &&
+    world.speed <= SEEK.cutMaxSpeed &&
+    toKip < SEEK.throwRange;
+  const chefOut = chef.update(dt, { target, speed, armed, sweeping, recovering: world.silasWinded > 0 });
+
   if (chefOut.letGo && physics) {
-    // Silas throws where Kip is going, not where he was: a lane change mid-throw beats him.
-    const leadX = world.x + (RUN.lanes[world.lane] - world.x) * 0.45;
+    // He throws where Kip is going, not where he was: a turn mid-throw beats him.
     physics.throwKnife(
       scratch.set(chefOut.hand.x, chefOut.hand.y, chefOut.hand.z).clone(),
-      new THREE.Vector3(leadX, world.y + 0.95, 0),
+      new THREE.Vector3(
+        world.fx + headX * world.speed * SEEK.lead,
+        world.y + 0.95,
+        world.fz + headZ * world.speed * SEEK.lead,
+      ),
       (25 + Math.random() * 6) * mods.knifeSpeed,
     );
     audio.whoosh();
@@ -761,10 +1382,18 @@ function playUpdate(dt) {
     if (world.throws % 3 === 1) hud.status('GET BACK IN THE PAN!');
   }
 
-  if (world.gap <= CHASE.caughtAt) {
-    die();
-    return;
-  }
+  // The meter reads the hunt itself: a fix is spotted, a sweep is searching, an empty field is quiet.
+  world.suspicion = seen ? 100 : world.silasFixT > 0 ? 68 : sweeping ? 40 : 0;
+  world.stealthStatus = world.hidden
+    ? 'hidden'
+    : seen
+      ? 'spotted'
+      : world.silasFixT > 0
+        ? 'suspicious'
+        : sweeping
+          ? 'searching'
+          : 'unseen';
+  world.searching = mode === 'search';
   if (world.distance >= RUN.escapeMetres) {
     escapeWin();
     return;
@@ -778,7 +1407,8 @@ function playUpdate(dt) {
 
   portal.visible = world.distance > 1030;
   if (portal.visible) {
-    portal.position.set(0, 2.6, -(RUN.escapeMetres - world.distance));
+    // The gate stands at the end of the field, not at a fixed distance in front of the camera.
+    portal.position.set(0, 2.6, -RUN.escapeMetres);
     ring.rotation.z = world.time * 0.6;
     veil.material.opacity = 0.35 + Math.sin(world.time * 6) * 0.15;
     lighting.setPortal(portal.position, true);
@@ -786,12 +1416,15 @@ function playUpdate(dt) {
     lighting.setPortal(portal.position, false);
   }
 
-  const ovens = sabotage.nearestOvens(0);
-  lighting.follow(scratch.set(world.x, 0, 0), ovens);
+  const ovens = sabotage.nearestOvens(world.fz);
+  lighting.follow(scratch.set(world.fx, 0, world.fz), ovens);
 
-  roadMaterial.map.offset.y = -world.distance * 0.15;
+  // The ground texture tracks Kip, so the farm reads as standing still around him.
+  fieldMaterial.map.offset.set(world.fx / 1.8, world.fz / 4.6);
 
   world.score = Math.max(world.score, 0);
+  world.hidePrompt = !world.hidden && !!bushHere();
+  world.turnPrompt = false;
   if (!simulating) {
     hud.update(world, actAt(world.distance).name);
     let armed = false;
@@ -803,14 +1436,16 @@ function playUpdate(dt) {
         break;
       }
     }
-    hud.aim(pointerScreen.x, pointerScreen.y, armed, true);
+    hud.aim(pointerScreen.x, pointerScreen.y, armed, !world.hidden);
     hud.combat(combat.rank, combat.heat, combat.overdrive);
   }
 
-  killCam.push(world.x, world.y, 0, chef.root.position.x, chef.root.position.z, world.gap, world.speed, 0);
+  killCam.push(world.fx, world.y, world.fz, chef.root.position.x, chef.root.position.z, world.gap, world.speed, 0);
 }
 
 function openDraft(nextIndex) {
+  leaveCover();
+  cancelTurn();
   world.screen = 'draft';
   feel.setSlowmo(0.12, 6);
   audio.bed(false);
@@ -826,7 +1461,10 @@ function applyCard(card, nextIndex) {
     world.lives = Math.min(RUN.lives + mods.extraLife, world.lives + 1);
     world.lifeSlots = Math.max(world.lifeSlots, world.lives);
   }
-  world.gap = Math.min(14, world.gap + 3 + mods.mercy);
+  // A breather at the boundary: he loses the fix and stands off while Kip picks up the run again.
+  world.silasFixT = 0;
+  world.silasSweep = 0;
+  world.silasStun = Math.max(world.silasStun, 1.4 + mods.mercy);
   world.act = nextIndex;
   applyAct(nextIndex);
   audio.bed(true);
@@ -834,6 +1472,12 @@ function applyCard(card, nextIndex) {
   world.screen = 'play';
   hud.show('play');
   hud.status('Pantry Protocol: ' + card.name);
+  // A parting gift on the road ahead, never closer than a moment's notice.
+  const trap = sabotage.spawnObstacle('low', world.fx + (Math.random() < 0.5 ? -2.6 : 2.6), world.fz - 30);
+  if (trap) {
+    hud.callout('HE KNOWS WHERE YOU RUN', 'red');
+    audio.alert(1);
+  }
 }
 
 function dyingUpdate(raw) {
@@ -887,13 +1531,26 @@ function frame(now) {
   }
 
   if (world.screen !== 'paused') updateCamera(world.screen === 'title' ? 0.016 : raw);
+  // The sky is a dome around the camera, not around the origin: it has to move with the run.
+  sky.mesh.position.copy(camera.position);
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
 
 /* ------------------------------------------------------------------ input */
 
-const keymap = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right' };
+// Throttle and steering are held keys, not lane taps: the run reads them every frame.
+const DRIVE_KEYS = new Set([
+  'KeyW',
+  'KeyA',
+  'KeyS',
+  'KeyD',
+  'ArrowUp',
+  'ArrowLeft',
+  'ArrowDown',
+  'ArrowRight',
+]);
+const held = new Set();
 
 window.addEventListener('keydown', (event) => {
   if (event.repeat) {
@@ -908,21 +1565,29 @@ window.addEventListener('keydown', (event) => {
     }
   }
 
-  if (event.code === 'KeyM') {
-    audio.toggle();
+  if (event.code === 'ControlLeft' || event.code === 'ControlRight') {
+    held.add(event.code);
+    if (world.screen === 'play') event.preventDefault();
     return;
   }
 
-  if (event.code === 'KeyP') {
-    if (world.screen === 'play') {
-      world.screen = 'paused';
-      hud.show('none');
-      photoTag.style.opacity = '1';
-    } else if (world.screen === 'paused') {
-      world.screen = 'play';
-      hud.show('play');
-      photoTag.style.opacity = '0';
-    }
+  if (event.code === 'KeyE' && world.screen === 'play') {
+    if (world.hidden) popOut();
+    else tryHide();
+    event.preventDefault();
+    return;
+  }
+
+  if (event.code === 'KeyM') {
+    audio.toggle();
+    applyDisplaySettings();
+    return;
+  }
+
+  if (event.code === 'KeyP' || event.code === 'Escape') {
+    if (world.screen === 'play') pauseGame();
+    else if (world.screen === 'paused') resumeGame();
+    else return;
     event.preventDefault();
     return;
   }
@@ -955,23 +1620,22 @@ window.addEventListener('keydown', (event) => {
 
   if (world.screen !== 'play') return;
 
-  const action = keymap[event.code];
-  if (action === 'left') {
-    changeLane(-1);
+  if (DRIVE_KEYS.has(event.code)) {
+    held.add(event.code);
     event.preventDefault();
     return;
   }
-  if (action === 'right') {
-    changeLane(1);
-    event.preventDefault();
-    return;
-  }
-  if (event.code === 'Space' || event.code === 'ArrowUp' || event.code === 'KeyW') {
+  if (event.code === 'Space') {
+    if (world.hidden) {
+      popOut();
+      event.preventDefault();
+      return;
+    }
     jump();
     event.preventDefault();
     return;
   }
-  if (event.code === 'ArrowDown' || event.code === 'KeyS') {
+  if (event.code === 'KeyC') {
     slide();
     event.preventDefault();
     return;
@@ -983,6 +1647,14 @@ window.addEventListener('keydown', (event) => {
   if (event.code === 'KeyG') {
     gobble();
   }
+});
+
+window.addEventListener('keyup', (event) => {
+  held.delete(event.code);
+});
+
+window.addEventListener('blur', () => {
+  held.clear();
 });
 
 canvas.addEventListener('pointermove', (event) => {
@@ -1048,7 +1720,8 @@ canvas.addEventListener('pointerup', (event) => {
   const held = performance.now() - gesture.when;
 
   if (Math.abs(dx) > 38 && Math.abs(dx) > Math.abs(dy)) {
-    changeLane(dx > 0 ? 1 : -1);
+    // A swipe is a shove on the heading: tap as often as you like, the bird keeps turning.
+    world.heading += (dx > 0 ? 1 : -1) * 0.22;
     return;
   }
   if (dy < -38) {
@@ -1073,19 +1746,12 @@ document.addEventListener('visibilitychange', () => {
   audio.suspend();
   // A draft is already a standing start: pausing it would stack the pause screen under the cards
   // and resume the run with the draft still open, so only a live run is paused here.
-  if (world.screen === 'play') {
-    world.screen = 'paused';
-    hud.show('paused');
-    audio.bed(false);
-  }
+  if (world.screen === 'play') pauseGame();
 });
 
 canvas.addEventListener('webglcontextlost', (event) => {
   event.preventDefault();
-  if (world.screen === 'play') {
-    world.screen = 'paused';
-    hud.show('paused');
-  }
+  if (world.screen === 'play') pauseGame();
   hud.status('The browser took the graphics context back. It restores when you return.');
 });
 
@@ -1114,32 +1780,15 @@ function readBest() {
 // A tiny autopilot for the staged screenshots: it reads the same hazards the player does and does
 // what a good player would, so the captures show the real game at real distances.
 function autopilot() {
-  let threat = null;
-  for (const item of sabotage.items) {
-    if (!item.alive || item.scenery || item.kind === 'corn') continue;
-    if (item.z > -3 || item.z < -30) continue;
-    if (item.lane !== world.lane) continue;
-    if (!threat || item.z > threat.z) threat = item;
-  }
-  if (threat) {
-    if (threat.kind === 'hay') jump();
-    else if (threat.kind === 'low') slide();
-    else {
-      const free = [0, 1, 2].filter((lane) => {
-        return !sabotage.items.some(
-          (item) => item.alive && !item.scenery && item.kind !== 'corn' && item.lane === lane && Math.abs(item.z - threat.z) < 3,
-        );
-      });
-      if (free.length) world.lane = free[0];
-    }
-  }
-  if (world.dashCd <= 0 && world.gap < 4) dash();
-  if (world.gap < 5.5 && world.gobbles < 2) gobble();
+  // It only exists to stage a capture: throttle down and drift back onto the field's centre line.
+  world.bot = { throttle: 1, turn: Math.max(-1, Math.min(1, (0 - world.fx) * 0.4)) };
+  if (world.dashCd <= 0 && world.gap < 6) dash();
 }
 
 function simulate(seconds, drive = true, stopAtDraft = false) {
   const step = 1 / 60;
   simulating = true;
+  world.bot = { throttle: 1, targetX: world.x };
   audio.silence(true);
   let remaining = seconds;
   while (remaining > 0 && world.screen === 'play') {
@@ -1170,14 +1819,18 @@ async function boot() {
   }
 
   sabotage = createSabotage(scene, atlas, physics);
+  // Cover is for hiding, not for planting: nothing spawns inside a bush.
+  sabotage.setClear((x, z) => !roamField.bushAt(x, z));
   countertop = createCountertop(scene, atlas);
   particles = createParticles(scene, atlas);
   custom.paint();
+  bindUi();
   world.best = readBest();
 
   applyAct(0);
   hud.titleStats(world.best, `${countertop.settings.label} · ${MODES[countertop.mode].name}`);
   hud.show('title');
+  applyDisplaySettings();
   hud.update(world, ACTS[0].name);
   countertop.update(0, 0);
 
@@ -1219,38 +1872,45 @@ async function boot() {
  */
 function showcase() {
   startRun();
+  hud.hideHint();
   world.distance = 187;
+  world.fz = -187;
   world.score = 214;
   world.gap = 7.4;
   world.corn = 4;
   world.combo = 2;
-  world.lane = 1;
   world.x = 0;
 
-  sabotage.reset(world.distance);
-  sabotage.spawnObstacle('oven', 2, -11);
-  sabotage.spawnObstacle('hay', 0, -16);
-  sabotage.spawnObstacle('low', 1, -9.5);
-  for (let index = 0; index < 4; index += 1) sabotage.spawnCorn(0, -8.4 - index * 1.7);
-  sabotage.spawnScenery(-1, -13);
-  sabotage.spawnScenery(1, -19);
-  sabotage.spawnScenery(-1, -27);
-  sabotage.spawnScenery(1, -7);
+  sabotage.reset(world.fz);
+  sabotage.spawnObstacle('oven', 5, world.fz - 11);
+  sabotage.spawnObstacle('hay', -4, world.fz - 16);
+  sabotage.spawnObstacle('low', 0, world.fz - 9.5);
+  for (let index = 0; index < 4; index += 1) sabotage.spawnCorn(0, world.fz - 8.4 - index * 1.7);
+  sabotage.spawnScenery(-7, world.fz - 13);
+  sabotage.spawnScenery(8, world.fz - 19);
+  sabotage.spawnScenery(-6, world.fz - 27);
+  sabotage.spawnScenery(7, world.fz - 7);
 
-  physics.throwKnife(new THREE.Vector3(-1.1, 1.95, -15), new THREE.Vector3(0, 1.2, 0), 22);
+  physics.throwKnife(
+    new THREE.Vector3(-1.1, 1.95, world.fz - 15),
+    new THREE.Vector3(0, 1.2, world.fz),
+    22,
+  );
   for (let index = 0; index < 12; index += 1) {
-    physics.step(1 / 60, { x: 0, y: 0, z: 0 }, 0.72);
+    physics.step(1 / 60, { x: 0, y: 0, z: world.fz }, 0.72);
   }
 
   world.y = 0.74;
   world.airborne = true;
-  sabotage.update(0, world.distance, 0, { x: 0, y: world.y, z: 0, sliding: false, lane: 1 }, () => {});
+  sabotage.update(0, { x: 0, y: world.y, z: world.fz, sliding: false }, () => {});
 
-  for (let index = 0; index < 60; index += 1) {
-    chef.update(1 / 30, { kip: { x: 0, z: 0 }, gap: world.gap, pressure: 0.2 });
+  chef.root.position.set(1.2, 0, world.fz + 7.4);
+  chef.root.rotation.y = Math.atan2(-1.2, -7.4);
+  for (let index = 0; index < 30; index += 1) {
+    chef.update(1 / 30, { target: { x: 0, z: world.fz }, speed: 7.4, armed: false, sweeping: false });
   }
 
-  kip.root.position.set(0, world.y, 0);
+  kip.root.position.set(0, world.y, world.fz);
   kip.update(0.016, { airborne: true, sliding: false, dashing: false, speed: 21, parried: true });
   combat.combo = 7;
   combat.heat = 68;
@@ -1258,7 +1918,7 @@ function showcase() {
   hud.update(world, actAt(world.distance).name);
   hud.combat(combat.rank, combat.heat, combat.overdrive);
   hud.callout('PERFECT DEFLECTION', 'cyan');
-  if (particles) particles.burst(-0.6, 1.5, -3, 10, 3, 3);
+  if (particles) particles.burst(-0.6, 1.5, world.fz - 3, 10, 3, 3);
 }
 
 function stageShot(name) {
@@ -1273,6 +1933,7 @@ function stageShot(name) {
     camera.lookAt(1.7, 1.0, -5.6);
   } else {
     startRun();
+    hud.hideHint();
     if (name === 'caught') {
       simulate(42, false);
     } else if (name === 'escaped') {
@@ -1299,16 +1960,16 @@ function stageShot(name) {
     hud.update(world, actAt(world.distance).name);
     const close = world.screen === 'over';
     camera.position.set(
-      world.x * 0.55,
+      world.fx,
       close ? CAMERA.height + 1.1 : CAMERA.height,
-      close ? CAMERA.back + 2.6 : CAMERA.back,
+      world.fz + (close ? CAMERA.back + 2.6 : CAMERA.back),
     );
     camera.lookAt(
-      world.x * 0.72,
+      world.fx,
       close ? 1.1 : CAMERA.lookHeight + (CAMERAS[camMode] ?? CAMERAS[0]).look,
-      close ? CAMERA.lookAhead + 1 : CAMERA.lookAhead,
+      world.fz - 9,
     );
-    lighting.follow(scratch.set(world.x, 0, 0), sabotage.nearestOvens(0));
+    lighting.follow(scratch.set(world.fx, 0, world.fz), sabotage.nearestOvens(world.fz));
   }
 
   if (name === 'play') {
@@ -1333,4 +1994,4 @@ function stageShot(name) {
 
 boot();
 
-export { world, renderer, camera, combat, physics, kip, feel, sabotage };
+export { world, renderer, camera, combat, physics, kip, feel, sabotage, chef, roamField };

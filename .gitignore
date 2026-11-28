@@ -3,8 +3,10 @@ out/
 out*/
 kit/
 shots/
+files/
 devserver.mjs
 *.tar.gz
+wallet.json
 
 # Rebuild brief: an input for the traced session, never part of the entry.
 BUILD-BRIEF.md

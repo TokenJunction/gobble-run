@@ -20,6 +20,88 @@ export const TURKEY = {
   hitRadius: 0.55,
 };
 
+// Free control: the player drives the throttle and the turn. Nothing pushes Kip forward, and
+// releasing the throttle coasts him to a stop inside DRIVE.release seconds.
+export const DRIVE = {
+  start: 13,
+  max: 30,
+  reverse: 12,
+  accel: 12,
+  brake: 18,
+  release: 0.35,
+  turn: 2.4,
+  floor: 6,
+  halfWidth: 11,
+};
+
+// The field: a 24 m wide strip of farm that runs 1200 m to the gate, hedged on both sides.
+export const FIELD = {
+  halfWidth: 11,
+  length: 1200,
+  hedgeHeight: 1.9,
+};
+
+// Bush patches: the only cover in the run, and the only thing that breaks Silas's line of sight.
+export const BUSH = {
+  firstPatch: 45,
+  patchMin: 40,
+  patchMax: 70,
+  countMin: 3,
+  countMax: 5,
+  radius: 1.6,
+  hiddenSpeed: 1.4,
+  camBack: 3.2,
+};
+
+// Silas seeks: a sight cone, hearing radii, a remembered spot, and the catch that ends it.
+export const SEEK = {
+  startBack: 40,
+  sight: 24,
+  cone: Math.PI * (70 / 180),
+  hearRun: 20,
+  hearSneak: 4,
+  hearPop: 26,
+  hearGobble: 30,
+  searchSpeed: 5.2,
+  chaseSpeed: 7.4,
+  // He cannot outrun a bird at full tilt, so he takes the wide line when Kip is slow, and spends his
+// sprint to cut across the nose when Kip is fast. When Kip is not sprinting and Silas
+  // is behind him, he runs to a spot beyond and to one side of Kip, then turns and comes back at him.
+  cutSpeed: 8.4,
+  cutMaxSpeed: 9,
+  cutTrigger: 5,
+  cutSwing: 9,
+  cutAhead: 16,
+  cutSide: 4,
+  cutArrive: 2,
+  cutTime: 6,
+  cutCooldown: 4,
+  // He cannot hold a bird's pace, but he can spend a sprint: 36 m/s on the straight to get back on
+  // the tail, and one committed 1.8 s burst at 40 to plant himself 2.5 m off the road ahead.
+  sprintSpeed: 36,
+  sprintAt: 12,
+  track: 120,
+  cutFastSpeed: 40,
+  cutFastLead: 1.8,
+  cutFastPlant: 2.5,
+  cutFastCd: 8,
+  cutFastMin: 20,
+  // When he is behind and Kip is running, all he can do is stay on the tail; the callout is the tell.
+  tailWarn: 26,
+  fixTime: 6,
+  searchPause: 4,
+  // A catch throws Kip clear, staggers Silas back, and leaves him searching before he can start again.
+  catchRadius: 1.5,
+  clearBack: 12,
+  catchGrace: 2,
+  staggerBack: 5,
+  recover: 3.2,
+  afterCatchSweep: 2.5,
+  throwEvery: 2.1,
+  throwRange: 12,
+  lead: 0.32,
+};
+
 export const CHASE = {
   startGap: 9,
   decay: 0.34,
@@ -36,6 +118,15 @@ export const SCORE = {
   parry: 120,
   gobble: 150,
   nearMiss: 15,
+};
+
+// The oven turn is a short commitment, not a safe button: start it early enough that the dial
+// finishes before the oven reaches Kip, and Silas must be unaware or only searching, not watching.
+export const TURN = {
+  window: 0.72,
+  reward: 180,
+  gap: 0.8,
+  noise: 1.1,
 };
 
 export const ACTS = [

@@ -19,6 +19,15 @@ export function createHud(document) {
     heatMeter: document.getElementById('hud-heat-fill'),
     dash: document.getElementById('hud-dash'),
     parry: document.getElementById('hud-parry'),
+    suspicion: document.getElementById('suspicion'),
+    suspicionFill: document.getElementById('suspicion-fill'),
+    suspicionText: document.getElementById('suspicion-text'),
+    actionPrompt: document.getElementById('action-prompt'),
+    hint: document.getElementById('hint'),
+    pauseSound: document.getElementById('pause-sound'),
+    pauseMotion: document.getElementById('pause-motion'),
+    pauseContrast: document.getElementById('pause-contrast'),
+    pauseScale: document.getElementById('pause-scale'),
     title: document.getElementById('title'),
     titleBest: document.getElementById('title-best'),
     titleMode: document.getElementById('title-mode'),
@@ -67,15 +76,65 @@ export function createHud(document) {
     set(el.act, 'act', actName);
     set(el.combo, 'combo', `×${state.combo}`);
 
-    const gapText = `${Math.max(0, Math.round(state.gap))} m behind`;
+    const gapText = `${Math.max(0, Math.round(state.gap))} m away`;
     set(el.heatText, 'gap', gapText);
-    // The gap is the thermometer: full track is safe, an empty one is well done.
-    const ratio = Math.max(0, Math.min(1, state.gap / 9));
+    // The distance to Silas is the thermometer: full track is safe, an empty one is well done.
+    const ratio = Math.max(0, Math.min(1, state.gap / 24));
     // Empty gauge is safe, a full one is well done: the mercury and the needle agree.
     el.heatFill.style.width = `${Math.round((1 - ratio) * 100)}%`;
     el.needle.style.left = `${Math.round((1 - ratio) * 100)}%`;
     el.heat.classList.toggle('danger', ratio < 0.4);
     if (el.vignette) el.vignette.style.opacity = String(Math.max(0, Math.min(1, (0.6 - ratio) * 1.9)));
+
+    // Silas's attention: a second, quieter meter under the distance gauge. The words matter more
+    // than the colour, so a colour-blind player still gets the full state.
+    const suspicion = Math.max(0, Math.min(100, state.suspicion ?? 0));
+    const stealth = state.stealthStatus ?? 'unseen';
+    if (el.suspicionFill) el.suspicionFill.style.width = `${Math.round(suspicion)}%`;
+    if (el.suspicion) {
+      el.suspicion.dataset.state = stealth;
+      el.suspicion.classList.toggle('sneaking', !!state.sneaking);
+    }
+    const stealthText =
+      stealth === 'hidden'
+        ? 'Hidden'
+        : stealth === 'searching'
+          ? 'Searching'
+          : stealth === 'spotted'
+            ? 'Spotted'
+            : stealth === 'suspicious'
+              ? 'Watching'
+              : state.sneaking
+                ? 'Quiet'
+                : 'Unseen';
+    set(el.suspicionText, 'suspicion', stealthText);
+    if (document.body.classList.contains('spotted') !== (suspicion >= 82)) {
+      document.body.classList.toggle('spotted', suspicion >= 82);
+    }
+
+    const touchPrompt = document.body.classList.contains('touch');
+    const prompt = state.turning
+      ? touchPrompt
+        ? 'Turning…'
+        : `TURNING ${Math.round((state.turnProgress ?? 0) * 100)}%`
+      : state.turnPrompt
+        ? touchPrompt
+          ? 'Tap to turn the oven'
+          : 'T  turn the oven'
+        : state.hidden
+          ? touchPrompt
+            ? 'Tap to come out'
+            : 'E  come out'
+          : state.hidePrompt
+            ? touchPrompt
+              ? 'Tap to hide'
+              : 'E  hide'
+            : '';
+    if (el.actionPrompt) {
+      if (el.actionPrompt.textContent !== prompt) el.actionPrompt.textContent = prompt;
+      el.actionPrompt.hidden = !prompt;
+      el.actionPrompt.disabled = !!state.turning;
+    }
 
     // The fourth bird is in the row from boot but stays out of sight until a card earns it.
     const slots = state.lifeSlots ?? 3;
@@ -110,6 +169,7 @@ export function createHud(document) {
     el.hud.hidden = screen !== 'play';
     if (el.reticle && screen !== 'play') el.reticle.classList.remove('on');
     if (el.vignette && screen !== 'play') el.vignette.style.opacity = '0';
+    if (screen !== 'play' && el.actionPrompt) el.actionPrompt.hidden = true;
     el.title.hidden = screen !== 'title';
     el.draft.hidden = screen !== 'draft';
     el.over.hidden = screen !== 'over';
@@ -182,6 +242,31 @@ export function createHud(document) {
     el.status.textContent = message;
   }
 
+  /** A short, visible first-run nudge. The title has the full list; this is the one that lands. */
+  let hintTimer = 0;
+  function hint(text, ms = 7000) {
+    if (!el.hint) return;
+    el.hint.textContent = text;
+    el.hint.hidden = false;
+    clearTimeout(hintTimer);
+    hintTimer = setTimeout(() => {
+      el.hint.hidden = true;
+    }, ms);
+  }
+
+  function hideHint() {
+    clearTimeout(hintTimer);
+    if (el.hint) el.hint.hidden = true;
+  }
+
+  /** Keeps the pause menu's labels in sync with the actual run settings. */
+  function settings({ sound, motion, contrast, scale }) {
+    if (el.pauseSound) el.pauseSound.textContent = `Sound: ${sound ? 'On' : 'Off'}`;
+    if (el.pauseMotion) el.pauseMotion.textContent = `Motion: ${motion ? 'Reduced' : 'Full'}`;
+    if (el.pauseContrast) el.pauseContrast.textContent = `Contrast: ${contrast ? 'High' : 'Standard'}`;
+    if (el.pauseScale) el.pauseScale.textContent = `UI: ${scale ? 'Large' : 'Standard'}`;
+  }
+
   return {
     update,
     show,
@@ -194,6 +279,9 @@ export function createHud(document) {
     clearCallouts,
     aim,
     combat: combatState,
+    hint,
+    hideHint,
+    settings,
     el,
   };
 }

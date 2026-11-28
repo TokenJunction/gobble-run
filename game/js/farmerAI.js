@@ -4,7 +4,7 @@
 
 import * as THREE from '../vendor/three.module.min.js';
 import { CHEF_RED, solid, TILES } from './palette.js';
-import { CHASE, SPAWN } from './storyMap.js';
+import { SEEK } from './storyMap.js';
 
 export function createChef(atlas) {
   const root = new THREE.Group();
@@ -108,7 +108,8 @@ export function createChef(atlas) {
   let clock = 0;
   let throwPose = 0;
   let released = true;
-  let throwCooldown = SPAWN.thrownEvery;
+  let throwCooldown = SEEK.throwEvery;
+  let stride = 0;
 
   /**
    * Moves the chef to keep the gap, leans him in when he is close, and telegraphs a throw by raising
@@ -116,33 +117,51 @@ export function createChef(atlas) {
    */
   function update(delta, state) {
     clock += delta;
-    state.startGap ??= CHASE.startGap;
 
-    // He runs the left verge, just ahead of the camera, so the chase stays in shot: the gap meter
-    // carries the distance, and he creeps a little closer to the bird as it closes.
-    const target = state.kip;
-    const lane = target.x * 0.4 - 3.95;
-    root.position.x += (lane - root.position.x) * Math.min(1, delta * 3.4);
-    root.position.z = target.z + 0.85 + (state.gap - state.startGap) * 0.12;
+    // He walks or runs at whatever spot the hunt has given him, and stands there to sweep when he
+    // arrives with nothing to find. He faces where he is going, so his body reads the whole hunt.
+    const target = state.target ?? { x: root.position.x, z: root.position.z };
+    const dx = target.x - root.position.x;
+    const dz = target.z - root.position.z;
+    const away = Math.hypot(dx, dz);
+    const speed = state.speed ?? SEEK.searchSpeed;
+    const sweeping = !!state.sweeping;
+    let moving = false;
+    if (!sweeping && away > 0.35) {
+      const step = Math.min(away, speed * delta);
+      root.position.x += (dx / away) * step;
+      root.position.z += (dz / away) * step;
+      stride += delta * (2.5 + speed * 1.15);
+      moving = true;
+    }
     root.position.y = 0;
-    root.rotation.y += (-1.15 - root.rotation.y) * Math.min(1, delta * 3);
 
-    const stride = 9 + Math.max(0, 10 - state.gap) * 1.4;
+    const facing = sweeping
+      ? state.recovering
+        ? Math.sin(clock * 1.3) * 0.5
+        : Math.PI + Math.sin(clock * 1.7) * 0.9
+      : away > 0.3
+        ? Math.atan2(dx, dz)
+        : root.rotation.y;
+    root.rotation.y += Math.atan2(Math.sin(facing - root.rotation.y), Math.cos(facing - root.rotation.y)) * Math.min(1, delta * 5);
+
+    const gait = moving ? 1 : 0;
     legs.forEach((leg, index) => {
-      leg.rotation.x = Math.sin(clock * stride + (index === 0 ? 0 : Math.PI)) * 0.7;
+      leg.rotation.x = Math.sin(stride + (index === 0 ? 0 : Math.PI)) * 0.7 * gait;
     });
-    body.position.y = Math.abs(Math.sin(clock * stride)) * 0.06;
-    body.rotation.x = Math.max(0, 8 - state.gap) * 0.02;
+    body.position.y = Math.abs(Math.sin(stride)) * 0.06 * gait;
+    body.rotation.x = moving ? speed * 0.02 : 0;
 
-    arms[0].rotation.x = -0.75 + Math.sin(clock * stride + Math.PI) * 0.4;
+    arms[0].rotation.x = -0.75 + Math.sin(stride + Math.PI) * 0.4 * gait;
 
-    throwCooldown -= delta;
+    throwCooldown = Math.max(0, throwCooldown - delta);
     throwPose = Math.max(0, throwPose - delta);
 
     let letGo = false;
-    if (state.pressure > 0.45 && throwCooldown <= 0 && state.gap < 9) {
-      throwCooldown = SPAWN.thrownEvery;
-      throwPose = 0.34;
+    if (state.armed && !sweeping && throwPose <= 0 && throwCooldown <= 0 && away > 1.5) {
+      // The wind-up is the tell: the cleaver arm goes up for a beat before the blade leaves.
+      throwPose = 0.36;
+      throwCooldown = SEEK.throwEvery;
       released = false;
     }
     if (throwPose > 0.12) {
@@ -154,20 +173,28 @@ export function createChef(atlas) {
         letGo = true;
       }
     } else {
-      arms[1].rotation.x = -0.9 + Math.sin(clock * stride) * 0.35;
+      arms[1].rotation.x = -0.9 + Math.sin(stride) * 0.35 * gait;
+    }
+
+    if (sweeping) {
+      // Hands up, sweeping the field like a man checking behind the bales.
+      arms[0].rotation.x = -1.25 + Math.sin(clock * 2.4) * 0.28;
+      arms[1].rotation.x = -1.25 + Math.sin(clock * 2.4 + 1.1) * 0.28;
     }
 
     arms[1].getWorldPosition(hand);
     hand.y -= 0.3;
 
-    return { letGo, hand };
+    return { letGo, hand, sweeping };
   }
 
-  function reset() {
-    root.position.set(0, 0, CHASE.startGap);
-    throwCooldown = SPAWN.thrownEvery;
+  /** He starts 40 m behind the gate line on a random side, walking toward the gate. */
+  function reset(startZ = 0) {
+    root.position.set(Math.random() < 0.5 ? -3.2 : 3.2, 0, startZ + SEEK.startBack);
+    throwCooldown = SEEK.throwEvery;
     throwPose = 0;
     released = true;
+    stride = 0;
     clock = 0;
   }
 

@@ -183,6 +183,59 @@ export function createAudio() {
       noiseBurst(audio.currentTime, 0.18, 0.16, 3200, 'highpass');
     },
 
+    /** The oven dial: a short metal clank, deliberately louder than a footstep. */
+    turn() {
+      if (silent) return;
+      const audio = ensure();
+      if (!audio || !enabled) return;
+      const now = audio.currentTime;
+      noiseBurst(now, 0.12, 0.22, 1400);
+      note(82, now, 0.18, 'square', 0.12);
+      note(56, now + 0.04, 0.3, 'sine', 0.09);
+    },
+
+    /** The vent: a filtered hiss that covers the next footstep and pulls Silas to the oven. */
+    steam() {
+      if (silent) return;
+      const audio = ensure();
+      if (!audio || !enabled) return;
+      const now = audio.currentTime;
+      noiseBurst(now, 0.8, 0.18, 680, 'highpass');
+      note(146, now + 0.02, 0.55, 'sine', 0.045);
+    },
+
+    /** A low, wordless cue when Silas's attention rises. Level 1 is the full spotted sting. */
+    alert(level = 0) {
+      if (silent) return;
+      const audio = ensure();
+      if (!audio || !enabled) return;
+      const now = audio.currentTime;
+      const lift = Math.max(0, Math.min(2, level));
+      note(118 + lift * 34, now, 0.36, 'triangle', 0.12);
+      note(176 + lift * 48, now + 0.09, 0.26, 'sine', 0.07);
+    },
+
+    /** Ducking into the hay: a soft, low thump with a little straw rustle. */
+    hide() {
+      if (silent) return;
+      const audio = ensure();
+      if (!audio || !enabled) return;
+      const now = audio.currentTime;
+      note(92, now, 0.22, 'sine', 0.16);
+      noiseBurst(now, 0.16, 0.06, 620);
+    },
+
+    /** The chef starts turning over the lane: boots and a low interrogating hum. */
+    search() {
+      if (silent) return;
+      const audio = ensure();
+      if (!audio || !enabled) return;
+      const now = audio.currentTime;
+      noiseBurst(now, 0.4, 0.1, 700);
+      note(132, now + 0.05, 0.34, 'triangle', 0.08);
+      note(110, now + 0.2, 0.3, 'sine', 0.06);
+    },
+
     /** The oven bed: a filtered noise loop that the kitchen act fades in and out. */
     bed(on) {
       if (silent) return;

@@ -42,11 +42,12 @@
         <!-- Featherweight's fourth life: out of the row until the card is drafted. -->
         <svg class="bird extra" viewBox="0 0 24 24" aria-hidden="true"><use href="#turkey-glyph"></use></svg>
       </span>
+      <button id="hud-pause" class="hud-pause" type="button" aria-label="Pause the run">II</button>
     </div>
   </div>
 
   <div id="heat" class="heat">
-    <span class="heat-label">Silas</span>
+    <span class="heat-label">Silas · gap</span>
     <div class="thermo">
       <div class="thermo-zones"><span>Safe</span><span>Basted</span><span>Well done</span></div>
       <div class="thermo-track">
@@ -57,6 +58,15 @@
     <span id="heat-text" class="heat-text">8 m behind</span>
   </div>
 
+  <div id="suspicion" class="suspicion" data-state="unseen">
+    <span class="suspicion-label">
+      <svg class="eye" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 5C6.5 5 2.1 9.1 1 12c1.1 2.9 5.5 7 11 7s9.9-4.1 11-7c-1.1-2.9-5.5-7-11-7Zm0 12a5 5 0 1 1 0-10 5 5 0 0 1 0 10Zm0-2.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z"/></svg>
+      Suspicion
+    </span>
+    <div class="suspicion-track"><div id="suspicion-fill"></div></div>
+    <span id="suspicion-text" class="suspicion-text">Unseen</span>
+  </div>
+
   <div class="hud-foot">
     <span id="hud-rank" class="rank" data-rank="D">D</span>
     <span class="heat-meter"><i id="hud-heat-fill"></i></span>
@@ -64,6 +74,9 @@
     <span id="hud-dash" class="dash">PANIC BURN ready</span>
     <span id="hud-parry" class="parry">PARRY ready</span>
   </div>
+
+  <button id="action-prompt" class="action-prompt" type="button" hidden></button>
+  <div id="hint" class="hint" hidden></div>
 </div>
 
 <div id="heat-vignette"></div>
@@ -75,22 +88,27 @@
     <h1>Fowl<br><span>Protocol</span></h1>
     <p class="tagline"><em>Kitchen Zero.</em> One turkey. One cleaver. Twelve hundred metres to the portal.</p>
     <p class="telemetry">Preheat 425&deg;F &nbsp;·&nbsp; <b>uncooperative</b> &nbsp;·&nbsp; Node VALOS-1126</p>
-    <p class="body">Chef Silas Crumb has the cleaver out and the oven already hot. Jump the hay, duck the blades, and <strong>parry</strong> the ones he throws at your head.</p>
+    <p class="body">Chef Silas Crumb has the cleaver out and the oven already hot. Jump the hay, duck the blades, and <strong>parry</strong> the ones he throws at your head. When he gets close, break his line of sight.</p>
+    <p class="stealth-note"><strong>Silas is walking the field.</strong> He comes from forty metres behind, sees twenty-four metres down a seventy-degree cone, and hears a run at twenty. Bushes are the only cover: press <kbd>E</kbd> inside one to duck in, and <kbd>E</kbd> again to pop out — always with a <strong>GOBBLE!</strong> he can hear from twenty-six metres. Keep <kbd>Ctrl</kbd> down for a quiet step. The hedges bite.</p>
     <div class="controls">
-      <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> run</span>
+      <span><kbd>W</kbd><kbd>S</kbd> throttle</span>
+      <span><kbd>A</kbd><kbd>D</kbd> turn</span>
       <span><kbd>Space</kbd> flutter</span>
+      <span><kbd>C</kbd> slide</span>
       <span><kbd>Shift</kbd> panic burn</span>
+      <span><kbd>Ctrl</kbd> quiet</span>
+      <span><kbd>E</kbd> bush</span>
       <span><kbd>Click</kbd> blade-bounce</span>
-      <span><kbd>G</kbd> war gobble</span>
+      <span><kbd>G</kbd> gobble</span>
     </div>
-    <p class="touch-hint">Swipe to switch lane · up to flutter · tap to parry</p>
+    <p class="touch-hint">Swipe to turn · up to flutter · down to slide · tap a blade to parry · tap the prompt to duck into a bush</p>
+    <p class="go">Press <kbd>Space</kbd> or click the countertop to run</p>
     <div class="loadout">
       <p class="loadout-label">Turkey build</p>
       <div class="chips" id="build-row"></div>
       <p class="loadout-label">Run mutator</p>
       <div class="chips" id="mutator-row"></div>
     </div>
-    <p class="go">Press <kbd>Space</kbd> or click the countertop to run</p>
     <p class="meta"><span id="title-best">BEST 0</span> · <span id="title-mode">Hearth Realism</span> · <span id="loadout-summary">—</span></p>
 
   </div>
@@ -111,10 +129,19 @@
 </div>
 
 <div id="paused" class="screen" hidden>
-  <div class="draft-card">
+  <div class="draft-card pause-card">
     <p class="kicker">Paused</p>
     <h2>Hold that thought</h2>
-    <p class="body">Press <kbd>P</kbd> to run on.</p>
+    <p class="body">Silas waits. Take your time.</p>
+    <div class="pause-grid">
+      <button id="pause-resume" class="action primary" type="button">Resume <kbd>P</kbd></button>
+      <button id="pause-restart" class="action" type="button">Restart run</button>
+      <button id="pause-sound" class="action" type="button">Sound: On</button>
+      <button id="pause-motion" class="action" type="button">Motion: Full</button>
+      <button id="pause-contrast" class="action" type="button">Contrast: Standard</button>
+      <button id="pause-scale" class="action" type="button">UI: Standard</button>
+    </div>
+    <p class="tiny">W/S throttle · A/D turn · Space flutter · C slide · Shift dash · Ctrl quiet · E bush · Click parry · G gobble · M mute</p>
   </div>
 </div>
 
@@ -131,7 +158,11 @@
       <div><dt>Score</dt><dd id="over-score">0</dd></div>
     </dl>
     <p class="meta"><span id="over-best">BEST 0</span> · <span id="over-near">0 near misses</span></p>
-    <p class="go">Press <kbd>R</kbd> or <kbd>Space</kbd> for a rematch</p>
+    <div class="report-actions">
+      <button id="over-again" class="action primary" type="button">Run again <kbd>R</kbd></button>
+      <button id="over-home" class="action" type="button">Title screen</button>
+    </div>
+    <p class="tiny">Press R or Space for a rematch</p>
   </div>
 </div>
 

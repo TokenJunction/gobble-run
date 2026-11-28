@@ -353,6 +353,15 @@ kbd {
   display: none;
 }
 
+/* At 720p the title poster's mutator chips fall below the fold; the cover capture needs the
+   whole loadout in frame, and the report poster already fits. */
+@media (max-height: 800px) {
+  #title .poster {
+    zoom: 0.7;
+    max-height: none;
+  }
+}
+
 .meta {
   margin: 0.5rem 0 0;
   font-size: 0.64rem;
@@ -433,7 +442,7 @@ kbd {
 #callouts {
   position: fixed;
   left: 50%;
-  top: 36%;
+  top: 38%;
   width: 0;
   height: 0;
   pointer-events: none;
@@ -593,9 +602,10 @@ kbd {
 
 .stats dd {
   margin: 0.2rem 0 0;
-  font-size: 1.7rem;
+  font-size: 1.55rem;
   color: var(--gold-soft);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 @media (max-width: 760px) {
@@ -620,11 +630,15 @@ kbd {
 
 #heat {
   position: relative;
+  /* Cancel the legacy absolute offset so the gauge centres like the suspicion meter below it. */
+  top: auto;
+  left: auto;
+  transform: none;
   display: flex;
   align-items: center;
   gap: 0.7rem;
   width: min(48rem, 56vw);
-  margin: 0.55rem auto 0;
+  margin: 5.6rem auto 0;
   padding: 0.35rem 0.7rem 0.4rem;
   border-radius: 0.4rem;
   background: rgba(12, 6, 4, 0.35);
@@ -919,4 +933,412 @@ body.touch .controls {
 .telemetry b {
   color: var(--ember, #ff5a1f);
   font-weight: 600;
+}
+
+/* ---------- stealth layer: Silas's attention, hiding, and the prompts around it ---------- */
+
+#suspicion {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: min(48rem, 56vw);
+  margin: 0.35rem auto 0;
+  padding: 0.27rem 0.7rem 0.3rem;
+  border-radius: 0.4rem;
+  background: rgba(12, 6, 4, 0.3);
+  font-size: 0.58rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: rgba(255, 226, 184, 0.85);
+  pointer-events: none;
+}
+
+.suspicion-label {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex: 0 0 auto;
+  white-space: nowrap;
+  color: rgba(255, 208, 138, 0.82);
+  font-size: 0.56rem;
+  letter-spacing: 0.22em;
+}
+
+.suspicion .eye {
+  width: 0.9rem;
+  height: 0.9rem;
+  color: #8be7c3;
+  flex: 0 0 auto;
+  transition: color 0.2s ease;
+}
+
+.suspicion-track {
+  flex: 1;
+  height: 0.35rem;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  box-shadow: inset 0 0 0 1px rgba(255, 208, 138, 0.18);
+  overflow: hidden;
+}
+
+#suspicion-fill {
+  height: 100%;
+  width: 0;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #8be7c3, #ffd08a);
+  transition: width 0.14s linear, background 0.3s ease;
+}
+
+.suspicion-text {
+  flex: 0 0 4.8rem;
+  text-align: right;
+  font-size: 0.56rem;
+  letter-spacing: 0.12em;
+  color: rgba(255, 226, 184, 0.85);
+  white-space: nowrap;
+}
+
+.suspicion[data-state='hidden'] #suspicion-fill {
+  background: linear-gradient(90deg, #5fd7e5, #7df9ff);
+}
+
+.suspicion[data-state='hidden'] .eye,
+.suspicion[data-state='hidden'] .suspicion-text {
+  color: #7df9ff;
+}
+
+.suspicion[data-state='searching'] #suspicion-fill {
+  background: linear-gradient(90deg, #ffd08a, #ffb347);
+}
+
+.suspicion[data-state='searching'] .eye,
+.suspicion[data-state='searching'] .suspicion-text {
+  color: #ffd08a;
+}
+
+.suspicion[data-state='suspicious'] #suspicion-fill {
+  background: linear-gradient(90deg, #ffd08a, #ff8a2a);
+}
+
+.suspicion[data-state='suspicious'] .eye,
+.suspicion[data-state='suspicious'] .suspicion-text {
+  color: #ffb347;
+}
+
+.suspicion[data-state='spotted'] #suspicion-fill {
+  background: linear-gradient(90deg, #ff8a2a, #ff4a2a);
+}
+
+.suspicion[data-state='spotted'] .eye,
+.suspicion[data-state='spotted'] .suspicion-text {
+  color: #ff7a5c;
+}
+
+.suspicion.sneaking .eye {
+  color: #7df9ff;
+}
+
+/* The hide prompt is a real button: E on a keyboard, tap on a phone. */
+.action-prompt {
+  position: fixed;
+  left: 50%;
+  bottom: 4.35rem;
+  transform: translateX(-50%);
+  padding: 0.48rem 0.9rem;
+  border-radius: 0.35rem;
+  border: 1px solid rgba(255, 208, 138, 0.6);
+  background: rgba(12, 6, 4, 0.82);
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
+  color: var(--gold-soft);
+  font: inherit;
+  font-size: 0.72rem;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  cursor: pointer;
+  pointer-events: auto;
+  z-index: 12;
+  animation: prompt-in 0.18s ease-out;
+}
+
+.action-prompt[hidden] {
+  display: none;
+}
+
+.action-prompt:hover,
+.action-prompt:focus-visible {
+  border-color: var(--gold);
+  background: rgba(255, 179, 71, 0.18);
+  color: #fff3df;
+  outline: none;
+}
+
+@keyframes prompt-in {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+}
+
+.hint {
+  position: fixed;
+  left: 50%;
+  bottom: 7.15rem;
+  transform: translateX(-50%);
+  max-width: 90vw;
+  padding: 0.38rem 0.7rem;
+  border-radius: 0.35rem;
+  background: rgba(12, 6, 4, 0.55);
+  color: rgba(255, 226, 184, 0.78);
+  font-size: 0.68rem;
+  letter-spacing: 0.09em;
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 11;
+}
+
+.hint[hidden] {
+  display: none;
+}
+
+.hud-pause {
+  pointer-events: auto;
+  margin-top: 0.45rem;
+  width: 2rem;
+  height: 1.55rem;
+  border-radius: 0.25rem;
+  border: 1px solid rgba(255, 208, 138, 0.35);
+  background: rgba(10, 5, 3, 0.5);
+  color: rgba(255, 226, 184, 0.8);
+  font-family: inherit;
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.hud-pause:hover,
+.hud-pause:focus-visible {
+  border-color: var(--gold);
+  background: rgba(255, 179, 71, 0.16);
+  color: var(--gold-soft);
+  outline: none;
+}
+
+.stealth-note {
+  margin: 0.75rem 0 0;
+  padding-left: 0.65rem;
+  border-left: 2px solid rgba(125, 249, 255, 0.45);
+  font-size: 0.76rem;
+  line-height: 1.5;
+  color: rgba(190, 240, 225, 0.82);
+}
+
+.stealth-note strong {
+  color: #bff7e8;
+}
+
+.pause-card {
+  width: min(42rem, 90vw);
+}
+
+.pause-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem;
+  margin-top: 1.1rem;
+  text-align: left;
+}
+
+.action {
+  pointer-events: auto;
+  cursor: pointer;
+  padding: 0.65rem 0.8rem;
+  border-radius: 0.4rem;
+  border: 1px solid rgba(255, 208, 138, 0.3);
+  background: rgba(0, 0, 0, 0.3);
+  color: rgba(244, 231, 208, 0.85);
+  font: inherit;
+  font-size: 0.85rem;
+  text-align: left;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.action:hover,
+.action:focus-visible {
+  border-color: rgba(255, 208, 138, 0.75);
+  background: rgba(255, 179, 71, 0.12);
+  color: #fff3df;
+  outline: none;
+}
+
+.action.primary {
+  border-color: rgba(255, 179, 71, 0.7);
+  background: rgba(255, 179, 71, 0.16);
+  color: #fff3df;
+}
+
+.action kbd {
+  margin-left: 0.25rem;
+  margin-right: 0;
+  font-size: 0.66rem;
+}
+
+.report-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-top: 1.1rem;
+}
+
+.report-actions .action {
+  flex: 1 1 auto;
+  text-align: center;
+}
+
+/* The spotted state turns the frame red; the word SPOTTED carries the same message. */
+body.spotted #vignette {
+  background: radial-gradient(ellipse at 50% 45%, transparent 28%, rgba(150, 18, 4, 0.78) 100%);
+  animation: spotted-pulse 1.15s ease-in-out infinite;
+}
+
+@keyframes spotted-pulse {
+  0%,
+  100% {
+    opacity: 0.72;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+/* ---------- accessibility settings ---------- */
+
+body.high-contrast {
+  --gold: #ffd166;
+  --gold-soft: #ffe6a8;
+  --paper: #ffffff;
+}
+
+body.high-contrast .hud-label,
+body.high-contrast .heat,
+body.high-contrast #suspicion,
+body.high-contrast .hud-foot,
+body.high-contrast .meta,
+body.high-contrast .tiny,
+body.high-contrast .body,
+body.high-contrast .controls {
+  color: #ffffff;
+}
+
+body.high-contrast #heat,
+body.high-contrast #suspicion,
+body.high-contrast .action-prompt,
+body.high-contrast .hint,
+body.high-contrast .hud-pause,
+body.high-contrast .dash,
+body.high-contrast .parry {
+  background: rgba(0, 0, 0, 0.78);
+  border-color: rgba(255, 230, 168, 0.85);
+}
+
+body.high-contrast .callout {
+  text-shadow: 0 0 0 #000, 0 2px 0 #000, 0 0 10px #000;
+}
+
+body.ui-large .hud-label {
+  font-size: 0.8rem;
+}
+
+body.ui-large .hud-block strong {
+  font-size: 2.3rem;
+}
+
+body.ui-large .heat,
+body.ui-large #suspicion {
+  width: min(52rem, 64vw);
+  font-size: 0.8rem;
+}
+
+body.ui-large .hud-foot {
+  font-size: 0.8rem;
+}
+
+body.ui-large .dash,
+body.ui-large .parry {
+  font-size: 0.8rem;
+}
+
+body.ui-large .action-prompt {
+  font-size: 0.9rem;
+}
+
+body.ui-large .hint {
+  font-size: 0.82rem;
+}
+
+body.ui-large .callout {
+  font-size: 1.8rem;
+}
+
+/* The pause menu is a real menu on small screens too, not a two-column squeeze. */
+@media (max-width: 560px) {
+  .pause-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .hint {
+    white-space: normal;
+    line-height: 1.4;
+  }
+
+  #suspicion,
+  #heat {
+    width: 78vw;
+  }
+}
+
+/* Reduced motion: no pulsing edges, no scan, no prompt pop; the callout still fades. */
+@media (prefers-reduced-motion: reduce) {
+  body.spotted #vignette {
+    animation: none;
+    opacity: 1;
+  }
+
+  .action-prompt {
+    animation: none;
+  }
+}
+
+body.reduce-motion.spotted #vignette {
+  animation: none;
+  opacity: 1;
+}
+
+body.reduce-motion.overdrive::after {
+  animation: none;
+  opacity: 0.2;
+}
+
+body.reduce-motion .action-prompt {
+  animation: none;
+}
+
+body.reduce-motion .callout {
+  animation-duration: 0.9s;
+}
+
+body.reduce-motion #reticle,
+body.reduce-motion #reticle i,
+body.reduce-motion #reticle::after,
+body.reduce-motion .bird,
+body.reduce-motion .heat-fill,
+body.reduce-motion #suspicion-fill,
+body.reduce-motion .hud-pause {
+  transition: none;
 }
