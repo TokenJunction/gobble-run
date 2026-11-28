@@ -28,7 +28,6 @@ const fragmentShader = /* glsl */ `
   uniform vec2 uTexel;
   uniform float uTime;
   uniform float uInk;      // line strength
-  uniform float uWash;     // how far the colour is pulled toward paper
   uniform vec3 uInkColor;
   uniform vec3 uPaper;
   varying vec2 vUv;
@@ -52,67 +51,95 @@ const fragmentShader = /* glsl */ `
     return dot(c, vec3(0.299, 0.587, 0.114));
   }
 
-  // Paper: a speckle of fibre at pixel scale, plus one slow mottle. Value noise at a high frequency
-  // moires into a screen door, which is exactly what a drawing does not look like.
+  // The scene, in the values the eye sees rather than the light the renderer traced.
+  vec3 tex(vec2 p) {
+    return pow(max(texture2D(tDiffuse, p).rgb, 0.0), vec3(0.4545));
+  }
+
+  // Paper: a speckle of fibre at pixel scale, plus one slow mottle.
   float paperGrain(vec2 uv) {
     float speckle = hash(floor(uv * vec2(680.0, 400.0)));
     float mottle = valueNoise(uv * 34.0);
-    return speckle * 0.62 + mottle * 0.38;
+    return speckle * 0.6 + mottle * 0.4;
   }
 
-  // A hand-drawn line wanders: shift the sampling point with a slow noise field so nothing is perfectly
-  // straight, then read three taps either side of it.
+  // A hand-drawn line wanders: shift the sampling point with a slow noise field.
   vec2 wobble(vec2 uv) {
     float n = valueNoise(uv * 9.0 + vec2(uTime * 0.06, uTime * 0.04));
     float m = valueNoise(uv * 23.0 - vec2(uTime * 0.05, uTime * 0.09));
-    return (vec2(n, m) - 0.5) * uTexel * 1.1;
+    return (vec2(n, m) - 0.5) * uTexel * 1.3;
+  }
+
+  // An edge at a chosen radius: 1 texel is a pencil line, 2 texels is the marker outline that makes a
+  // cut-paper character read as a sticker on the page.
+  float edgeAt(vec2 uv, float radius) {
+    vec2 t = uTexel * radius;
+    float lx = luminance(tex(uv + vec2(t.x, 0.0))) - luminance(tex(uv - vec2(t.x, 0.0)));
+    float ly = luminance(tex(uv + vec2(0.0, t.y))) - luminance(tex(uv - vec2(0.0, t.y)));
+    return smoothstep(0.05, 0.16, sqrt(lx * lx + ly * ly));
   }
 
   void main() {
     vec2 uv = vUv + wobble(vUv);
-    // The target holds linear light; a drawing works in what the eye sees.
-    vec3 centre = pow(max(texture2D(tDiffuse, uv).rgb, 0.0), vec3(0.4545));
 
-    // Sobel on luminance, at the texel scale of the target.
-    float l = luminance(centre);
-    float lx =
-      luminance(pow(max(texture2D(tDiffuse, uv + vec2(uTexel.x, 0.0)).rgb, 0.0), vec3(0.4545))) -
-      luminance(pow(max(texture2D(tDiffuse, uv - vec2(uTexel.x, 0.0)).rgb, 0.0), vec3(0.4545)));
-    float ly =
-      luminance(pow(max(texture2D(tDiffuse, uv + vec2(0.0, uTexel.y)).rgb, 0.0), vec3(0.4545))) -
-      luminance(pow(max(texture2D(tDiffuse, uv - vec2(0.0, uTexel.y)).rgb, 0.0), vec3(0.4545)));
-    float edge = smoothstep(0.05, 0.17, sqrt(lx * lx + ly * ly));
+    // ---- watercolour wash ----------------------------------------------------------------------
+    // Four taps around the pixel: paint spreads, so the colour is soft and the detail survives only
+    // where the ink says so.
+    vec3 centre = tex(uv);
+    vec3 wet = (centre * 2.0
+      + tex(uv + vec2(2.6, 1.4) * uTexel)
+      + tex(uv - vec2(1.4, 2.6) * uTexel)
+      + tex(uv + vec2(-2.2, 2.0) * uTexel)) / 5.0;
 
-    // Paper, held over the whole sheet at a strength that reads as grain and not as texture.
-    float grain = paperGrain(vUv);
-    vec3 paper = uPaper * (0.965 + grain * 0.05);
+    // Pigment: a touch more saturated than the render, and lifted so the sheet shows through it.
+    float lw = luminance(wet);
+    vec3 pig = mix(vec3(lw), wet, 1.14) * 1.06;
 
-    // Wash: the colour survives as pigment on paper. Dark areas are lifted toward the sheet so the
-    // hatching has something to sit on, which is how a pencil sketch keeps its shadows.
-    float shade = 1.0 - l;
-    vec3 pigment = centre * paper;
-    vec3 drawn = mix(centre, pigment, 0.6);
-    drawn = mix(drawn, paper * 0.82, smoothstep(0.45, 0.95, shade) * 0.42);
+    // ---- the sheet -----------------------------------------------------------------------------
+    vec3 paper = uPaper * (0.955 + paperGrain(vUv) * 0.07);
+    float vignette = smoothstep(1.15, 0.35, length((vUv - 0.5) * vec2(1.0, 0.85)) * 1.5);
+    paper *= mix(0.97, 1.0, vignette);
 
-    // Hatching: 45° strokes only where the drawing is genuinely dark, thin, and broken up along their
-    // length so they read as strokes rather than as a printed screen.
+    // Paint on paper: most of the colour, all of the tooth.
+    // Paint laid over the sheet, not multiplied into it: watercolour lightens what it covers.
+    vec3 wash = mix(paper, pig, 0.82) * 1.07;
+
+    // ---- cut paper -----------------------------------------------------------------------------
+    float edgeThin = edgeAt(uv, 1.0);
+    float edgeFat = edgeAt(uv, 1.9);
+    float edge = max(edgeThin, edgeFat * 0.92);
+
+    // Pigment pools where a wash meets its edge, and the cut edge itself catches a cream highlight:
+    // that pair is what makes flat colour read as separate pieces laid on a page.
+    wash *= 1.0 - edgeFat * 0.07;
+    float rim = clamp(edgeFat - edgeThin, 0.0, 1.0);
+    wash = mix(wash, paper * 1.04, rim * 0.34);
+
+    // Flat colour: a light posterise keeps the planes as planes, the way paint in a book does.
+    vec3 flatColour = floor(wash * 8.0 + 0.5) / 8.0;
+    wash = mix(wash, flatColour, 0.2);
+
+    // Shadows: lifted toward the sheet, then hatched, so the drawing keeps them as pencil does.
+    float shade = 1.0 - lw;
+    wash = mix(wash, paper * 0.86, smoothstep(0.45, 0.95, shade) * 0.45);
+
     float lines = 0.0;
     if (shade > 0.5) {
       vec2 p = vUv * vec2(1280.0, 720.0);
       float band = (p.x * 0.7071 + p.y * 0.7071);
-      float spacing = mix(13.0, 7.5, smoothstep(0.45, 0.9, shade));
+      float spacing = mix(13.0, 8.0, smoothstep(0.5, 0.92, shade));
       float stroke = sin(band / spacing * 6.28318 + valueNoise(p * 0.015) * 5.0);
       float gaps = smoothstep(0.25, 0.6, valueNoise(vec2(band * 0.05, p.y * 0.02)));
-      lines = smoothstep(0.72, 0.99, stroke) * gaps;
-      lines *= smoothstep(0.52, 0.85, shade) * (1.0 - edge * 0.85);
+      lines = smoothstep(0.74, 0.99, stroke) * gaps;
+      lines *= smoothstep(0.5, 0.86, shade) * (1.0 - edge * 0.85);
     }
-    vec3 col = mix(drawn, uInkColor, lines * 0.3);
+    vec3 col = mix(wash, uInkColor, lines * 0.2);
 
-    // The ink itself, laid on last and never washed out.
+    // ---- ink -----------------------------------------------------------------------------------
     col = mix(col, uInkColor, clamp(edge * uInk, 0.0, 1.0));
 
-    // A hair of vibration in the paper so a still frame does not look printed.
-    col *= 0.97 + 0.03 * hash(vUv * vec2(1024.0, 1024.0));
+    // A hair of tooth in the finished page.
+    col *= 0.975 + 0.025 * hash(vUv * vec2(1024.0, 1024.0));
 
     gl_FragColor = vec4(col, 1.0);
   }
@@ -137,7 +164,7 @@ export function createInkPass(renderer, { on = true } = {}) {
     tDiffuse: { value: target.texture },
     uTexel: { value: new THREE.Vector2(1 / 1280, 1 / 720) },
     uTime: { value: 0 },
-    uInk: { value: 0.88 },
+    uInk: { value: 0.92 },
     uWash: { value: 0.94 },
     uInkColor: { value: INK.clone() },
     uPaper: { value: PAPER.clone() },
