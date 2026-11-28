@@ -1368,6 +1368,7 @@ function resolveDeflection(knife) {
   audio.parry(combat.combo);
   buzz(result.outcome === 'perfect' ? 18 : 10);
   hud.callout(result.outcome === 'perfect' ? 'PERFECT DEFLECTION' : 'DEFLECTED', 'cyan');
+  if (result.outcome === 'perfect') silasMutter('hit');
   if (result.outcome === 'perfect') {
     hud.status(
       combat.combo >= 10
@@ -1474,6 +1475,7 @@ function escapeWin() {
   killCam.capture();
   feel.setSlowmo(0.4, 4);
   audio.fanfare(true);
+  silasMutter('escape');
   kipTaunt('win');
   hud.show('none');
   audio.bed(false);
@@ -1820,6 +1822,7 @@ function bossUpdate(dt) {
       world.comboDone = false;
       hud.banner({ sub: 'Opening', name: 'STAGGERED', line: 'GOBBLE \u2014 G or tap' }, 1.9);
       hud.callout('HE IS OPEN', 'gold');
+      silasMutter('hit');
       stance.openPulse();
       feel.setSlowmo(0.5, 0.7);
       audio.parry(6);
@@ -1910,6 +1913,7 @@ function applyReward() {
   if (world.screen !== 'reward') return;
   const def = world.rewardPending ?? BOSSES[world.bossIndex];
   world.rewardPending = null;
+  silasMutter('reward');
   world.bossesBeaten += 1;
   world.nextBoss = Math.min(BOSSES.length, world.bossesBeaten);
   if (arena) arena.hide();

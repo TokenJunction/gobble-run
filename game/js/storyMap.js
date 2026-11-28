@@ -251,6 +251,33 @@ export const SILAS_LINES = {
     'We are going to need a new barn. And a new hat.',
     'That is coming out of my wages. I don’t get wages.',
   ],
+  // The gate reward: he has just handed a bird a piece of his kitchen and he cannot believe it.
+  reward: [
+    'Keep it! It was a spare hat anyway!',
+    'That is MY armour. I was marinating in that.',
+    'You cannot eat an apron, bird. I have tried.',
+    'I hope it fits. It will not fit.',
+    'Take the whole kitchen while you are at it.',
+    'That was the good hat. That was the GOOD hat.',
+  ],
+  // His own cleaver, turned around on him. He takes this personally.
+  hit: [
+    'Ow! My own cleaver! That is not fair!',
+    'That was a very expensive hat to hit.',
+    'I felt that in my teeth.',
+    'You bounced my blade back at me. Rude.',
+    'Not the face! The face is on the label!',
+    'That is coming out of my face.',
+  ],
+  // The bird gets away. He is not going to handle this well.
+  escape: [
+    'COME BACK! I have a hat and no plan!',
+    'You can keep the field! I never liked the field!',
+    'Twelve hundred metres, and he is gone. GONE.',
+    'Nobody tell the oven about this.',
+    'I will find you. I have a napkin with your name on it.',
+    'Enjoy your freedom! It is dry and it has no gravy!',
+  ],
   win: [
     'Fine! FINE. Take the hat.',
     'I wasn’t ready. I had a hat on.',
