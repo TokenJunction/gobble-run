@@ -1647,3 +1647,146 @@ body.touch #hud-parry { display: none; }
   opacity: 0.8;
   margin-bottom: 0.25rem;
 }
+
+/* ---------------------------------------------------------------- scene cuts (16-bit) */
+/* A gate opens with the shutters, a palette flash and a caption card. No fades softer than a
+   staircase: this is meant to look like a cartridge changing scenes. */
+#scene-flash {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  pointer-events: none;
+  opacity: 0;
+}
+
+#scene-flash.on,
+#scene-flash.off {
+  opacity: 1;
+}
+
+#scene-flash .flash-white {
+  position: absolute;
+  inset: 0;
+  background: #fff;
+  opacity: 0;
+}
+
+#scene-flash.on .flash-white {
+  animation: flash-pulse 0.34s steps(4, end) both;
+}
+
+#scene-flash .flash-bars {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+#scene-flash .flash-bars span {
+  flex: 1;
+  background: #07060a;
+  transform: scaleY(0);
+  transform-origin: top;
+}
+
+#scene-flash .flash-bars span:nth-child(even) {
+  transform-origin: bottom;
+}
+
+#scene-flash.on .flash-bars span {
+  animation: shutter-in 0.26s steps(4, end) both;
+  animation-delay: calc(var(--i) * 9ms);
+}
+
+#scene-flash.off .flash-bars span {
+  animation: shutter-out 0.24s steps(4, end) both;
+  animation-delay: calc(var(--i) * 7ms);
+}
+
+#scene-flash .flash-card {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 0.5rem;
+  padding: 2rem 1.5rem;
+  text-align: center;
+  opacity: 0;
+}
+
+#scene-flash.on .flash-card {
+  animation: card-in 0.28s 0.2s steps(5, end) both;
+}
+
+#scene-flash.off .flash-card {
+  animation: card-out 0.2s steps(3, end) both;
+}
+
+#scene-flash .flash-kicker {
+  margin: 0;
+  font: 700 0.6rem/1 ui-monospace, monospace;
+  letter-spacing: 0.42em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+#scene-flash .flash-title {
+  margin: 0;
+  max-width: 30ch;
+  font: 700 clamp(1.5rem, 3.6vw, 2.4rem)/1.08 ui-monospace, monospace;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #f8efdd;
+  text-shadow: 3px 3px 0 #a8321a;
+}
+
+#scene-flash .flash-line {
+  margin: 0;
+  max-width: 38ch;
+  font: 400 0.86rem/1.55 ui-monospace, monospace;
+  color: #eadfc9;
+  border-top: 1px solid rgba(232, 180, 90, 0.5);
+  padding-top: 0.55rem;
+}
+
+#scene-flash[data-tone='win'] .flash-title {
+  text-shadow: 3px 3px 0 #1c6b3a;
+}
+
+#scene-flash[data-tone='lose'] .flash-title {
+  text-shadow: 3px 3px 0 #6b1c1c;
+}
+
+#scene-flash .flash-scan {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.34) 0 1px, transparent 1px 3px);
+  opacity: 0.55;
+}
+
+@keyframes flash-pulse {
+  0% { opacity: 0.92; }
+  55% { opacity: 0.12; }
+  100% { opacity: 0; }
+}
+
+@keyframes shutter-in {
+  from { transform: scaleY(0); }
+  to { transform: scaleY(1); }
+}
+
+@keyframes shutter-out {
+  from { transform: scaleY(1); }
+  to { transform: scaleY(0); }
+}
+
+@keyframes card-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes card-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}

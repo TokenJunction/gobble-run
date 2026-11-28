@@ -40,7 +40,8 @@ export class BossDuel {
     this.maxHp = this.def.hp;
     this.phase = 1;
     this.state = 'intro';
-    this.timer = INTRO;
+    // A gate opens on a caption card, so its freeze is longer than the old telegraph-only beat.
+    this.timer = options.intro ?? INTRO;
     this.cool = 0;
     this.attack = null;
     this.warnMax = this.def.warn;

@@ -215,6 +215,22 @@ export function createAudio() {
       note(176 + lift * 48, now + 0.09, 0.26, 'sine', 0.07);
     },
 
+    /** A four-note square arpeggio for the scene cut: the cartridge clearing its throat. */
+    sting(kind = 'gate') {
+      if (silent) return;
+      const audio = ensure();
+      if (!audio || !enabled) return;
+      const now = audio.currentTime;
+      const steps =
+        kind === 'win'
+          ? [523, 659, 784, 1047]
+          : kind === 'lose'
+            ? [392, 330, 262, 196]
+            : [392, 523, 659, 784];
+      steps.forEach((freq, index) => note(freq, now + index * 0.085, 0.1, 'square', 0.07));
+      noiseBurst(now, 0.16, 0.05, 2400, 'highpass');
+    },
+
     /** Ducking into the hay: a soft, low thump with a little straw rustle. */
     hide() {
       if (silent) return;

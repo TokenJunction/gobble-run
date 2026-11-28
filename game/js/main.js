@@ -28,6 +28,8 @@ import {
 import { BossDuel, createBossRig } from './bossFight.js';
 import { createGamepad } from './gamepad.js';
 import { createFireFX } from './fireFX.js';
+import { createSceneFlash } from './sceneFlash.js';
+import { createSkyDressing } from './skyDressing.js';
 import { createLighting } from './lightingEngine.js';
 import { createPhysics } from './physicsWorld.js';
 import { createTurkey } from './turkeyRig.js';
@@ -57,6 +59,8 @@ const feel = createFeel();
 const audio = createAudio();
 const killCam = createKillCam(180);
 // A pad speaks the keyboard's language, so every screen works with it, including the draft and pause.
+// The 16-bit scene cut, and the weather that changes with every scene.
+const flash = createSceneFlash(document);
 const gamepad = createGamepad(() => {
   hud.hint('Controller connected · A flutter · X parry · Y gobble · B panic burn · RT slide · Start pause', 7000);
   hud.status('Controller connected');
@@ -113,11 +117,15 @@ scene.add(ground);
 
 const sky = createSky();
 scene.add(sky.mesh);
+const dress = createSkyDressing(scene);
 const fieldColors = [0x8a5a38, 0x7d6a3a, 0x42425a];
+// One painted sky per act, so the field changes weather as well as ground. The fourth entry matters:
+// without it the timberline fell back to the barn's warm dusk and the night act had no night in it.
 const skyGradients = {
   0: ['#26101c', '#5a2620', '#8a4526'],
   1: ['#1a2030', '#463a2a', '#7d5730'],
   2: ['#070a16', '#161d33', '#332a44'],
+  3: ['#04050e', '#0b1130', '#2b2150'],
 };
 
 lighting = createLighting(scene);
@@ -399,6 +407,9 @@ function applyAct(index) {
   fieldMaterial.color.setHex(fieldColors[index] ?? fieldColors[0]);
   const gradient = skyGradients[index] ?? skyGradients[0];
   sky.paint(gradient[0], gradient[1], gradient[2]);
+  // Each act dresses its own sky: dust in the barn, a low sun and birds over the corn, stars, a moon and
+  // fireflies over the timberline.
+  if (dress) dress.setAct(index);
   fieldMaterial.map = atlas.tile(TILES[act.floor], 26, 300);
   fieldMaterial.needsUpdate = true;
   lighting.apply(countertop ? countertop.mode : 'hearth', act);
@@ -458,6 +469,8 @@ function resetWorld() {
   world.score = 0;
   world.barnT = 0;
   world.deathCause = null;
+  flash.clear();
+  dress.reset();
   world.barnTick = -1;
   world.barnWarned = false;
   world.barnTrailT = 0;
@@ -1080,6 +1093,18 @@ function die() {
   audio.fanfare(false);
   hud.show('none');
   audio.bed(false);
+  // A gate he lost is a scene of its own: the cook wins, the card says so, then the report lands.
+  const bossDef = world.bossActive ? BOSSES[world.bossIndex] : null;
+  if (bossDef) {
+    flash.play({
+      kicker: 'SILAS WINS',
+      title: bossDef.card.title,
+      line: bossDef.defeat,
+      hold: 1.2,
+      tone: 'lose',
+    });
+    audio.sting('lose');
+  }
 }
 
 function escapeWin() {
@@ -1176,9 +1201,24 @@ function startBoss(index) {
   duel.begin(index, {
     gobbleDamage: mods.gobbleDamage,
     staggerBonus: mods.staggerBonus,
+    // The card needs to be read before the first cleaver: the fight starts after the shutters open.
+    intro: 3.6,
   });
   world.armourCharges = mods.armorHits;
   hud.show('play');
+  // A 16-bit cut into the fight: shutters, a palette flash, a caption card, and a sky that belongs to
+  // the gate rather than to the road that led here.
+  const gateSky = dress.gateSky(index);
+  if (gateSky) sky.paint(gateSky[0], gateSky[1], gateSky[2]);
+  dress.setGate(index);
+  flash.play({
+    kicker: def.card.kicker,
+    title: def.card.title,
+    line: def.card.line,
+    hold: 2.3,
+    tone: 'gate',
+  });
+  audio.sting('gate');
   hud.banner({ sub: def.sub, name: def.name, line: def.line }, 2.8);
   hud.status(def.line);
   audio.alert(2);
@@ -1341,11 +1381,20 @@ function bossUpdate(dt) {
   world.parryGlow = combat.parryCooldown <= 0 ? 1 : 0;
 
   if (duel.defeated && world.bossWinT <= 0) {
-    world.bossWinT = 2.5;
+    world.bossWinT = 3.4;
     world.score += SCORE.bossKill;
     bossRig.update(0.016, 'won', duel.phase);
     hud.boss(null);
     hud.banner({ sub: def.sub, name: 'GATE BROKEN', line: `${def.armor.name} \u00b7 ${def.skill.name}` }, 2.4);
+    // He loses, and the cartridge says so before the reward screen does.
+    flash.play({
+      kicker: 'GATE BROKEN',
+      title: def.card.title,
+      line: def.outro,
+      hold: 2.2,
+      tone: 'win',
+    });
+    audio.sting('win');
     audio.fanfare(true);
     feel.setSlowmo(0.32, 2.6);
     buzz([40, 60, 40]);
@@ -1379,6 +1428,9 @@ function bossUpdate(dt) {
 /** The gate's spoils: an armour plate and a skill, then the field again. */
 function openReward() {
   const def = BOSSES[world.bossIndex];
+  // The gate's drained sky goes back to the act's own light with the fight.
+  applyAct(world.act);
+  dress.setGate(null);
   world.rewardPending = def;
   world.screen = 'reward';
   hud.boss(null);
@@ -2212,6 +2264,8 @@ function frame(now) {
   governor.update(raw);
   hud.tick(raw);
   gamepad.poll();
+  flash.update(raw);
+  dress.update(raw, camera);
 
   // Once the governor has stepped down, the shadow map redraws every second or third frame.
   const shadowEvery = governor.shadowEvery;
