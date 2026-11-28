@@ -1754,8 +1754,10 @@ function updateCamera(dt) {
     const def = BOSSES[world.bossIndex] ?? BOSSES[0];
     const bossZ = world.fz - def.gap;
     const k = 1 - Math.exp(-dt * 4.5);
-    camera.position.lerp(scratch.set(world.fx * 0.42, 3.45, world.fz + 7.6), k);
-    lookTmp.lerp(bossLook.set(0, 2.2, bossZ + 1.0), k);
+    // Closer and lower than a chase frame: at 3.45 m up and 7.6 m back the cook was seen from above and
+    // read as a smear of shoulders. This puts his head, hands and weapon in silhouette instead.
+    camera.position.lerp(scratch.set(world.fx * 0.42, 3.05, world.fz + 6.1), k);
+    lookTmp.lerp(bossLook.set(0, 2.2, bossZ + 0.6), k);
     camera.lookAt(lookTmp);
     const shake = reducedMotion ? NO_SHAKE : feel.offset();
     camera.position.x += shake.x;

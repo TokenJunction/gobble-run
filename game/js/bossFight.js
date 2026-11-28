@@ -181,20 +181,23 @@ export function createBossRig(atlas) {
   const body = new THREE.Group();
   root.add(body);
 
-  const skin = solid(0xd9a074, { roughness: 0.85 });
-  const dark = solid(0x2a2a33, { roughness: 0.9 });
+  // A touch of self-light on the skin and the whites: a dusk key light leaves the face a dark ball,
+  // and a cook whose face cannot be found is not a boss, he is a bollard.
+  const skin = solid(0xd9a074, { roughness: 0.85, emissive: 0x2a1509, emissiveIntensity: 0.7 });
+  const dark = solid(0x2a2a33, { roughness: 0.9, emissive: 0x0a0a10, emissiveIntensity: 0.6 });
+  // The blade and the ladle are the read of the fight, so they keep a little light of their own: a
+  // metal that only reflects a dusk sky disappears on a dark field.
   const iron = new THREE.MeshStandardMaterial({
-    map: atlas.tile(1, 1, 1),
-    color: 0xc6ccd6,
-    metalness: 0.35,
-    roughness: 0.35,
+    color: 0xdde3ec,
+    metalness: 0.2,
+    roughness: 0.3,
+    emissive: 0x2b3038,
+    emissiveIntensity: 0.55,
   });
   const jacket = new THREE.MeshStandardMaterial({ color: 0xb3342a, roughness: 0.78 });
-  const apron = new THREE.MeshStandardMaterial({
-    map: atlas.tile(4, 1, 1),
-    color: 0xf0e6d2,
-    roughness: 0.9,
-  });
+  // Plain cloth, no atlas swatch: the tiled patch tinted the apron green and turned the cook's whole
+  // middle into a smear of the wrong colour.
+  const apron = new THREE.MeshStandardMaterial({ color: 0xf0e6d2, roughness: 0.9 });
 
   const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.62, 1.0, 6, 14), jacket);
   torso.position.y = 1.75;
@@ -206,9 +209,11 @@ export function createBossRig(atlas) {
   shoulders.castShadow = true;
   body.add(shoulders);
 
-  const belly = new THREE.Mesh(new THREE.SphereGeometry(0.58, 16, 14), apron);
-  belly.position.set(0, 1.5, 0.2);
-  belly.scale.set(0.95, 1.0, 0.72);
+  // A belly panel, not a beach ball: at 0.58 it swelled past the shoulders and swallowed both arms
+  // from the duel camera.
+  const belly = new THREE.Mesh(new THREE.SphereGeometry(0.44, 16, 14), apron);
+  belly.position.set(0, 1.42, 0.24);
+  belly.scale.set(1.0, 1.05, 0.6);
   belly.castShadow = true;
   body.add(belly);
 
@@ -228,9 +233,9 @@ export function createBossRig(atlas) {
   // The hat: a band and a puff, scaled per boss.
   const hat = new THREE.Group();
   hat.position.set(0, 3.05, 0);
-  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.16, 16), solid(0xf6efe2, { roughness: 0.85 }));
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.16, 16), solid(0xf6efe2, { roughness: 0.85, emissive: 0x3a352c, emissiveIntensity: 0.5 }));
   hat.add(band);
-  const puff = new THREE.Mesh(new THREE.SphereGeometry(0.48, 16, 14), solid(0xfbf6ea, { roughness: 0.9 }));
+  const puff = new THREE.Mesh(new THREE.SphereGeometry(0.48, 16, 14), solid(0xfbf6ea, { roughness: 0.9, emissive: 0x403a30, emissiveIntensity: 0.45 }));
   puff.position.y = 0.36;
   puff.castShadow = true;
   hat.add(puff);
@@ -238,10 +243,10 @@ export function createBossRig(atlas) {
 
   // Silas fights in the pilgrim hat. It does not fit him, and he is very proud of it.
   const pilgrim = new THREE.Group();
-  pilgrim.position.set(0, 3.16, 0);
+  pilgrim.position.set(0, 3.26, 0);
   pilgrim.rotation.z = 0.1;
   const brim = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.62, 0.62, 0.06, 20),
+    new THREE.CylinderGeometry(0.52, 0.52, 0.06, 20),
     solid(0x24170f, { roughness: 0.92 }),
   );
   brim.castShadow = true;
@@ -263,7 +268,7 @@ export function createBossRig(atlas) {
   body.add(pilgrim);
 
   // A butcher's ear guard, worn by the second and third cooks.
-  const guard = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.24, 16, 1, true), iron);
+  const guard = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.2, 16, 1, true), iron);
   guard.position.y = 2.76;
   guard.visible = false;
   body.add(guard);
@@ -320,9 +325,9 @@ export function createBossRig(atlas) {
   let lean = 0;
 
   const LOOKS = [
-    { jacket: 0x8a5a2a, apron: 0xe8d8b8, hat: 0.86, guard: false, weapon: 'cleaver', scale: 1.12 },
-    { jacket: 0x3a4a6a, apron: 0xf2efe4, hat: 1.02, guard: true, weapon: 'ladle', scale: 1.18 },
-    { jacket: 0xb3342a, apron: 0xf0e6d2, hat: 1.12, guard: false, weapon: 'cleaver', scale: 1.3 },
+    { jacket: 0x8a5a2a, apron: 0xe8d8b8, hat: 0.86, guard: false, weapon: 'cleaver', scale: 1.24 },
+    { jacket: 0x3a4a6a, apron: 0xf2efe4, hat: 1.02, guard: true, weapon: 'ladle', scale: 1.3 },
+    { jacket: 0xb3342a, apron: 0xf0e6d2, hat: 1.12, guard: false, weapon: 'cleaver', scale: 1.44 },
   ];
 
   function configure(index) {
@@ -379,8 +384,10 @@ export function createBossRig(atlas) {
     }
 
     // A hotter colour in the later phases: the cook gets angrier, not just faster.
-    jacket.emissive.setHex(phase >= 2 ? 0x3a0a04 : 0x000000);
-    jacket.emissiveIntensity = phase >= 2 ? 1 : 0;
+    // A little warmth in the jacket at all times, so the cook separates from the ground he stands on
+    // once the frame has been washed and inked; a hotter colour in the later phases.
+    jacket.emissive.setHex(phase >= 2 ? 0x3a0a04 : 0x180806);
+    jacket.emissiveIntensity = phase >= 2 ? 1 : 0.55;
   }
 
   function reset() {

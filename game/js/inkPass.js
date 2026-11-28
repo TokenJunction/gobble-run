@@ -102,7 +102,7 @@ const fragmentShader = /* glsl */ `
 
     // Paint on paper: most of the colour, all of the tooth.
     // Paint laid over the sheet, not multiplied into it: watercolour lightens what it covers.
-    vec3 wash = mix(paper, pig, 0.82) * 1.07;
+    vec3 wash = mix(paper, pig, 0.9) * 1.05;
 
     // ---- cut paper -----------------------------------------------------------------------------
     float edgeThin = edgeAt(uv, 1.0);
@@ -121,7 +121,7 @@ const fragmentShader = /* glsl */ `
 
     // Shadows: lifted toward the sheet, then hatched, so the drawing keeps them as pencil does.
     float shade = 1.0 - lw;
-    wash = mix(wash, paper * 0.86, smoothstep(0.45, 0.95, shade) * 0.45);
+    wash = mix(wash, paper * 0.8, smoothstep(0.5, 0.98, shade) * 0.3);
 
     float lines = 0.0;
     if (shade > 0.5) {

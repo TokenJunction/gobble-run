@@ -2400,3 +2400,24 @@ kbd {
   border-radius: 4px 9px 5px 10px !important;
   color: var(--ink) !important;
 }
+
+/* The gate card has to fit the screen it is pinned to, at any width. */
+#boss {
+  width: min(46rem, calc(100vw - 2.5rem));
+  box-sizing: border-box;
+}
+
+@media (max-width: 640px) {
+  #boss {
+    width: calc(100vw - 1.5rem);
+    padding: 0.35rem 0.5rem 0.4rem !important;
+  }
+
+  #boss-name {
+    font-size: 0.95rem;
+  }
+
+  #boss-answer {
+    font-size: 0.62rem;
+  }
+}
