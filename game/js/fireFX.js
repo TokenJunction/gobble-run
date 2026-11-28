@@ -61,7 +61,7 @@ function cloud(scene, capacity, size, tile, opacity) {
 
 export function createFireFX(scene) {
   const tile = softSprite();
-  const flames = cloud(scene, FLAMES, 0.66, tile, 0.9);
+  const flames = cloud(scene, FLAMES, 0.45, tile, 0.92);
   const embers = cloud(scene, EMBERS, 0.2, tile, 0.85);
 
   const light = new THREE.PointLight(0xff8f3c, 0, 34, 2);
@@ -112,7 +112,7 @@ export function createFireFX(scene) {
       }
       // A fire at the end of its life is a fire burning down, not a switch.
       const fade = Math.min(1, emitter.life / 2);
-      emitter.acc += dt * 34 * emitter.strength * fade;
+      emitter.acc += dt * 52 * emitter.strength * fade;
       while (emitter.acc >= 1) {
         emitter.acc -= 1;
         write(flames, emitter.x, emitter.y, emitter.z, emitter.radius, 1.5, 0.9, 0.32, 0.85, 1);

@@ -40,6 +40,10 @@ export function createHud(document) {
     bossAnswer: document.getElementById('boss-answer'),
     silasSays: document.getElementById('silas-says'),
     silasLine: document.getElementById('silas-line'),
+    silasPlan: document.getElementById('silas-plan'),
+    silasPlanName: document.getElementById('silas-plan-name'),
+    kipSays: document.getElementById('kip-says'),
+    kipLine: document.getElementById('kip-line'),
     banner: document.getElementById('boss-banner'),
     bannerSub: document.getElementById('boss-banner-sub'),
     bannerName: document.getElementById('boss-banner-name'),
@@ -196,6 +200,8 @@ export function createHud(document) {
     el.paused.hidden = screen !== 'paused';
     if (el.reward) el.reward.hidden = screen !== 'reward';
     if (screen !== 'play') mutterHide();
+    if (screen !== 'play') kipHide();
+    if (el.silasPlan) el.silasPlan.hidden = screen !== 'play';
     if (screen !== 'play' && el.boss) el.boss.hidden = true;
     if (screen === 'title' || screen === 'over') bannerHide();
   }
@@ -244,6 +250,26 @@ export function createHud(document) {
     mutterTimer = 0;
   }
 
+  /** The scheme he is currently running: the piece of the hunt that is a plan and not a reaction. */
+  function plan(name) {
+    if (el.silasPlanName) el.silasPlanName.textContent = name ?? '';
+    if (el.silasPlan) el.silasPlan.hidden = !name;
+  }
+
+  // Kip's side of the conversation: one smug line at a time, on the right, held briefly.
+  let kipTimer = 0;
+  function kipSay(text, hold = 3.2) {
+    if (!el.kipSays) return;
+    if (el.kipLine) el.kipLine.textContent = `“${text}”`;
+    el.kipSays.classList.add('on');
+    kipTimer = hold;
+  }
+
+  function kipHide() {
+    if (el.kipSays) el.kipSays.classList.remove('on');
+    kipTimer = 0;
+  }
+
   let bannerTimer = 0;
   function bannerHide() {
     if (el.banner && !el.banner.hidden) {
@@ -285,6 +311,10 @@ export function createHud(document) {
     if (mutterTimer > 0) {
       mutterTimer -= delta;
       if (mutterTimer <= 0) mutterHide();
+    }
+    if (kipTimer > 0) {
+      kipTimer -= delta;
+      if (kipTimer <= 0) kipHide();
     }
   }
 
@@ -394,6 +424,8 @@ export function createHud(document) {
     bossMode,
     mutter,
     mutterHide,
+    plan,
+    kipSay,
     banner: bossBanner,
     bannerHide,
     reward,

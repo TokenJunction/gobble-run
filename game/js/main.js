@@ -23,6 +23,8 @@ import {
   BOSSES,
   SILAS_TIERS,
   SILAS_LINES,
+  KIP_LINES,
+  SCHEMES,
   FIRE,
 } from './storyMap.js';
 import { BossDuel, createBossRig } from './bossFight.js';
@@ -203,6 +205,19 @@ function silasMutter(kind) {
   if (pool.length > 1 && line === lastMutter[kind]) line = pool[(pool.indexOf(line) + 1) % pool.length];
   lastMutter[kind] = line;
   hud.mutter(line);
+}
+
+/**
+ * Kip's half of the chase: the bird has been doing this for years and is rude about it. One line every
+ * few seconds at most, so he is dry rather than chatty.
+ */
+let lastTaunt = -99;
+function kipTaunt(kind) {
+  const pool = KIP_LINES[kind];
+  if (!pool || !pool.length) return;
+  if (world.time - lastTaunt < 4.5) return;
+  lastTaunt = world.time;
+  hud.kipSay(pool[Math.floor(Math.random() * pool.length)]);
 }
 
 /** Phones buzz; desktops silently ignore it. */
@@ -410,6 +425,8 @@ function applyAct(index) {
   // Each act dresses its own sky: dust in the barn, a low sun and birds over the corn, stars, a moon and
   // fireflies over the timberline.
   if (dress) dress.setAct(index);
+  // The plan changes with the ground: each act is the cook's newest machine.
+  hud.plan(SCHEMES[index] ? SCHEMES[index].name : null);
   fieldMaterial.map = atlas.tile(TILES[act.floor], 26, 300);
   fieldMaterial.needsUpdate = true;
   lighting.apply(countertop ? countertop.mode : 'hearth', act);
@@ -1014,6 +1031,7 @@ function resolveDeflection(knife) {
   physics.parryKnife(knife, { x: aim.x * speed, y: Math.max(5, aim.y * speed), z: aim.z * speed });
 
   world.parries += 1;
+  kipTaunt('parry');
   makeNoise(SEEK.hearRun);
   world.score += Math.round(result.points * (1 + mods.scoreScale) * (combat.overdrive ? 2 : 1));
   world.parriedFlash = 1;
@@ -1074,6 +1092,7 @@ function onHazard(kind) {
     world.score += SCORE.nearMiss;
     world.lastDodge = world.time;
     hud.callout(`CLOSE SHAVE +${SCORE.nearMiss}`, 'gold');
+    kipTaunt('dodge');
     return;
   }
   if (kind === 'hit') takeHit();
@@ -1118,6 +1137,7 @@ function escapeWin() {
   killCam.capture();
   feel.setSlowmo(0.4, 4);
   audio.fanfare(true);
+  kipTaunt('win');
   hud.show('none');
   audio.bed(false);
   portal.visible = false;
@@ -1211,10 +1231,12 @@ function startBoss(index) {
   const gateSky = dress.gateSky(index);
   if (gateSky) sky.paint(gateSky[0], gateSky[1], gateSky[2]);
   dress.setGate(index);
+  const scheme = SCHEMES[world.act];
   flash.play({
     kicker: def.card.kicker,
     title: def.card.title,
-    line: def.card.line,
+    // The plan gets named before the fight does: this is the cook announcing his newest machine.
+    line: scheme ? `“${scheme.name}.” ${def.card.line}` : def.card.line,
     hold: 2.3,
     tone: 'gate',
   });
@@ -1390,10 +1412,11 @@ function bossUpdate(dt) {
     flash.play({
       kicker: 'GATE BROKEN',
       title: def.card.title,
-      line: def.outro,
+      line: `${def.outro} ${SCHEMES[world.act] ? SCHEMES[world.act].fail : ''}`,
       hold: 2.2,
       tone: 'win',
     });
+    kipTaunt('win');
     audio.sting('win');
     audio.fanfare(true);
     feel.setSlowmo(0.32, 2.6);
@@ -1665,10 +1688,10 @@ function playUpdate(dt) {
         world.barnTrailT = FIRE.barn.trail;
         const side = -(world.barnTrailSide ?? 1);
         world.barnTrailSide = side;
-        fire.ignite(side * 8.8, 0.25, Math.min(-1, world.fz + 4.5), {
-          strength: 0.62,
+        fire.ignite(side * 9.2, 0.25, Math.min(-2, world.fz + 7.5), {
+          strength: 0.5,
           life: FIRE.barn.life,
-          radius: 0.7,
+          radius: 0.55,
         });
       }
       if (frac > 0.35) {
@@ -2166,6 +2189,13 @@ function playUpdate(dt) {
       applyAct(nextActIndex);
     } else {
       openDraft(nextActIndex);
+    }
+    // Every new stretch of field is his newest scheme. He announces it; the bird is unimpressed.
+    const nextScheme = SCHEMES[nextActIndex];
+    if (nextScheme) {
+      hud.callout(`PLAN: ${nextScheme.name}`, 'gold');
+      silasMutter('plan');
+      kipTaunt('plan');
     }
   }
 

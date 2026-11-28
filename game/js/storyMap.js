@@ -232,6 +232,13 @@ export const SILAS_LINES = {
     'It’s a pilgrim hat. It’s for the holiday.',
     'I named him Gerald. Gerald the turkey.',
   ],
+  plan: [
+    'This one is a machine. Machines are better than hands.',
+    'The corn cannon is going to work. I have drawn it on a napkin.',
+    'Nobody respects a man with one hat and three plans.',
+    'I have thought about this bird more than I have thought about anything.',
+    'Every plan is a good plan until it is on fire.',
+  ],
   fire: [
     'Burn it! Burn the whole barn, I don’t care!',
     'I can cook him in the field! It’s the same thing!',
@@ -262,6 +269,45 @@ export const FIRE = {
     warn: 3.6, // when the match is struck, so there is time to leave
     life: 9, // how long the burning hedge stays lit
   },
+};
+
+// Silas never runs out of plans. Each act is his latest machine, announced with a name and a boast and
+// quietly doomed before it starts — the Coyote's blueprint, the doctor's newest egg. The plan is what he
+// is muttering about, and it changes with the ground, so the chase is a series of schemes that fail.
+export const SCHEMES = [
+  {
+    act: 0,
+    name: 'THE OVEN EXPRESS',
+    boast: 'One pot of oil, one open door, one bird that cannot fly fast enough.',
+    fail: 'The pot went over instead.',
+  },
+  {
+    act: 1,
+    name: 'THE CORN CANNON',
+    boast: 'A cook in every row, a cleaver in every clump. He cannot dodge a field.',
+    fail: 'He dodged the field.',
+  },
+  {
+    act: 2,
+    name: 'THE FORKED TRAP',
+    boast: 'Two paths, both of them mine. This is what they call a funnel.',
+    fail: 'He lost the map to his own trap.',
+  },
+  {
+    act: 3,
+    name: 'THE GRAND REDUCTION',
+    boast: 'The last machine. It is a hat. The hat has a plan.',
+    fail: 'The hat is on fire again.',
+  },
+];
+
+// Kip's side of it: the bird has been doing this long enough to be rude about it. Short, smug, never
+// more than one line at a time, and always the same joke — he is not even out of breath.
+export const KIP_LINES = {
+  dodge: ['BEEP BEEP', 'NICE TRY, CHEF', 'TOO SLOW', 'WAS THAT THE PLAN?', 'YOU ALMOST HAD ME. YOU DIDN’T.'],
+  parry: ['BONK', 'RIGHT BACK AT YOU', 'CHEF’S SPECIAL', 'KEEP IT'],
+  plan: ['OH, A NEW PLAN', 'HE’S DOING THE THING AGAIN', 'I’LL WAIT'],
+  win: ['NEW PLAN, SAME HAT', 'I’LL TAKE THAT'],
 };
 
 // How hard Silas is trying, by how many gates Kip has broken. Tier 0 is the teaching stretch: he
