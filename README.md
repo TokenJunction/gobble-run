@@ -8,7 +8,7 @@ A 3D turkey escape game for the browser. Thanksgiving Eve, half past six: Chef S
 cleaver out, the oven is already hot, and the only road out of the farm runs twelve hundred metres
 through the kitchen, the courtyard and the timberline to a portal in the trees.
 
-![Fowl Protocol](screenshots/02-kitchen-chase.jpg)
+![Fowl Protocol](screenshots/03-corn-and-silas.jpg)
 
 ## The run
 
@@ -73,8 +73,8 @@ Four renders of the real game, staged through `?shot=` with the game's own rules
 | | |
 |---|---|
 | `01-cover-title.jpg` | the title over the living countertop: the boat, the dial and the prism, with the build and mutator chips |
-| `02-kitchen-chase.jpg` | mid-run: the reticle locked on an airborne blade, the callout, the thermometer, an oven lit |
-| `03-pantry-draft.jpg` | the Pantry Protocol draft over the live courtyard |
+| `02-the-barn.jpg` | the opening: Kip on the barn boards, stall rails and lanterns either side, the lit doorway ahead |
+| `03-corn-and-silas.jpg` | mid-run in the cornfield: the reticle locked on an airborne blade, the callout, the suspicion meter, Silas behind |
 | `04-escaped.jpg` | the report after the portal takes you |
 
 ## Running it

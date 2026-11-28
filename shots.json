@@ -1,6 +1,6 @@
 [
   { "name": "01-cover-title.jpg", "query": "?shot=title" },
-  { "name": "02-kitchen-chase.jpg", "query": "?shot=play" },
-  { "name": "03-pantry-draft.jpg", "query": "?shot=draft" },
+  { "name": "02-the-barn.jpg", "query": "?shot=barn" },
+  { "name": "03-corn-and-silas.jpg", "query": "?shot=play" },
   { "name": "04-escaped.jpg", "query": "?shot=escaped" }
 ]
