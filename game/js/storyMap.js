@@ -119,7 +119,74 @@ export const SCORE = {
   parry: 120,
   gobble: 150,
   nearMiss: 15,
+  bossHit: 400,
+  bossKill: 2500,
 };
+
+// Three gates stand across the field, and each one has a cook behind it. A duel is a stagger loop:
+// read the telegraph, answer it (parry a cleave, move out of a charge), and every third answer opens
+// the boss up for a gobble. The gates are where the run changes gear, so they sit at act boundaries:
+// the end of the barn's act, the middle of the corn, and the last stretch before the portal.
+export const BOSSES = [
+  {
+    id: 'block',
+    gate: 250,
+    name: 'THE BUTCHER’S BLOCK',
+    sub: 'Gate 1 · nine metres of bad temper',
+    hp: 3,
+    warn: 1.3,
+    gap: 7.8,
+    staggerNeed: 3,
+    staggerTime: 4.4,
+    cooldown: 1.6,
+    attacks: ['cleave', 'cleave', 'charge'],
+    line: '“Nobody leaves my kitchen.”',
+    armor: { name: 'Turkey Armour', note: '+1 life, and the first hit of every duel is shrugged off' },
+    skill: { id: 'beakRush', name: 'Beak Rush', note: 'a gobble during a stagger lands twice' },
+  },
+  {
+    id: 'baster',
+    gate: 600,
+    name: 'THE BASTER',
+    sub: 'Gate 2 · the man with the ladle',
+    hp: 4,
+    warn: 1.1,
+    gap: 8.4,
+    staggerNeed: 3,
+    staggerTime: 4.0,
+    cooldown: 1.35,
+    attacks: ['cleave', 'charge', 'cleave', 'charge'],
+    line: '“You are going in the oven whole.”',
+    armor: { name: 'Gravy Plate', note: 'one more life, and hits stop shoving you so far' },
+    skill: { id: 'wattleWard', name: 'Wattle Ward', note: 'the parry window is wider and opens sooner' },
+  },
+  {
+    id: 'silas',
+    gate: 1000,
+    name: 'SILAS CRUMB, GRAND REDUCTION',
+    sub: 'Gate 3 · the chef himself',
+    hp: 5,
+    warn: 0.95,
+    gap: 8.8,
+    staggerNeed: 3,
+    staggerTime: 3.6,
+    cooldown: 1.1,
+    attacks: ['cleave', 'charge', 'charge', 'cleave'],
+    line: '“I have been waiting all night for this.”',
+    armor: { name: 'The Golden Baster', note: 'two more lives, and Overdrive starts full in a duel' },
+    skill: { id: 'allOut', name: 'All-Out Carve', note: 'a stagger lasts longer and every gobble lands twice' },
+  },
+];
+
+// How hard Silas is trying, by how many gates Kip has broken. Tier 0 is the teaching stretch: he
+// stands in the field and shouts, because the first two hundred metres should be about learning to
+// drive the bird, not about losing to a man with a cleaver.
+export const SILAS_TIERS = [
+  { name: 'not trying', speed: 2.4, chase: 4.2, throwEvery: 99, armed: false, catch: false },
+  { name: 'walking the field', speed: 5.2, chase: 7.4, throwEvery: 7.5, armed: true, catch: true },
+  { name: 'angry', speed: 6.1, chase: 8.6, throwEvery: 5.6, armed: true, catch: true },
+  { name: 'done with you', speed: 7.0, chase: 9.6, throwEvery: 4.2, armed: true, catch: true },
+];
 
 // The oven turn is a short commitment, not a safe button: start it early enough that the dial
 // finishes before the oven reaches Kip, and Silas must be unaware or only searching, not watching.

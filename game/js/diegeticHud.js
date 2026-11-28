@@ -32,6 +32,24 @@ export function createHud(document) {
     titleBest: document.getElementById('title-best'),
     titleMode: document.getElementById('title-mode'),
     draft: document.getElementById('draft'),
+    reward: document.getElementById('reward'),
+    boss: document.getElementById('boss'),
+    bossKicker: document.getElementById('boss-kicker'),
+    bossName: document.getElementById('boss-name'),
+    bossFill: document.getElementById('boss-fill'),
+    bossAnswer: document.getElementById('boss-answer'),
+    banner: document.getElementById('boss-banner'),
+    bannerSub: document.getElementById('boss-banner-sub'),
+    bannerName: document.getElementById('boss-banner-name'),
+    bannerLine: document.getElementById('boss-banner-line'),
+    rewardKicker: document.getElementById('reward-kicker'),
+    rewardTitle: document.getElementById('reward-title'),
+    rewardLine: document.getElementById('reward-line'),
+    rewardArmor: document.getElementById('reward-armor'),
+    rewardArmorNote: document.getElementById('reward-armor-note'),
+    rewardSkill: document.getElementById('reward-skill'),
+    rewardSkillNote: document.getElementById('reward-skill-note'),
+    rewardGo: document.getElementById('reward-go'),
     paused: document.getElementById('paused'),
     over: document.getElementById('over'),
     overKicker: document.getElementById('over-kicker'),
@@ -174,6 +192,80 @@ export function createHud(document) {
     el.draft.hidden = screen !== 'draft';
     el.over.hidden = screen !== 'over';
     el.paused.hidden = screen !== 'paused';
+    if (el.reward) el.reward.hidden = screen !== 'reward';
+    if (screen !== 'play' && el.boss) el.boss.hidden = true;
+    if (screen === 'title' || screen === 'over') bannerHide();
+  }
+
+  /**
+   * The gate's bar. A null state puts it away; a live duel shows the cook's name, his remaining
+   * health and the one answer the current attack wants.
+   */
+  function bossState(state) {
+    if (!el.boss) return;
+    if (!state) {
+      el.boss.hidden = true;
+      return;
+    }
+    el.boss.hidden = false;
+    set(el.bossKicker, 'bossKicker', state.sub);
+    set(el.bossName, 'bossName', state.name);
+    set(el.bossAnswer, 'bossAnswer', state.answer);
+    const pct = Math.max(0, Math.min(100, (state.hp / Math.max(1, state.maxHp)) * 100));
+    if (el.bossFill) el.bossFill.style.width = `${Math.round(pct)}%`;
+    el.boss.classList.toggle('open', !!state.staggered);
+    el.boss.classList.toggle('warn', state.warning);
+  }
+
+  // A duel is about one bar: Silas's gap and suspicion are for the chase, not for a fight, and they
+  // would sit on top of the boss's health if they stayed up.
+  let bossModeOn = false;
+  function bossMode(on) {
+    if (bossModeOn === !!on) return;
+    bossModeOn = !!on;
+    if (el.heat) el.heat.hidden = bossModeOn;
+    if (el.suspicion) el.suspicion.hidden = bossModeOn;
+    if (el.vignette && bossModeOn) el.vignette.style.opacity = '0';
+  }
+
+  let bannerTimer = 0;
+  function bannerHide() {
+    if (el.banner && !el.banner.hidden) {
+      el.banner.hidden = true;
+      el.banner.style.animation = 'none';
+    }
+  }
+
+  /** Slams a gate's name over the field. Held for `hold` seconds, then taken away. */
+  function bossBanner({ sub, name, line }, hold = 2.2) {
+    if (!el.banner) return;
+    el.bannerSub.textContent = sub || '';
+    el.bannerName.textContent = name || '';
+    el.bannerLine.textContent = line || '';
+    el.banner.hidden = false;
+    el.banner.style.animation = 'none';
+    void el.banner.offsetWidth;
+    el.banner.style.animation = '';
+    bannerTimer = hold;
+  }
+
+  /** The armour and the skill picked up off a beaten gate. */
+  function reward({ kicker, title, line, armor, armorNote, skill, skillNote }) {
+    set(el.rewardKicker, 'rewardKicker', kicker);
+    set(el.rewardTitle, 'rewardTitle', title);
+    set(el.rewardLine, 'rewardLine', line);
+    set(el.rewardArmor, 'rewardArmor', armor);
+    set(el.rewardArmorNote, 'rewardArmorNote', armorNote);
+    set(el.rewardSkill, 'rewardSkill', skill);
+    set(el.rewardSkillNote, 'rewardSkillNote', skillNote);
+  }
+
+  /** Called every frame so a banner can be timed out without a setTimeout. */
+  function tick(delta) {
+    if (bannerTimer > 0) {
+      bannerTimer -= delta;
+      if (bannerTimer <= 0) bannerHide();
+    }
   }
 
   function titleStats(best, modeLabel) {
@@ -270,6 +362,12 @@ export function createHud(document) {
   return {
     update,
     show,
+    boss: bossState,
+    bossMode,
+    banner: bossBanner,
+    bannerHide,
+    reward,
+    tick,
     titleStats,
     report,
     ready,

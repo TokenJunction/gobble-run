@@ -161,7 +161,7 @@ export function createChef(atlas) {
     if (state.armed && !sweeping && throwPose <= 0 && throwCooldown <= 0 && away > 1.5) {
       // The wind-up is the tell: the cleaver arm goes up for a beat before the blade leaves.
       throwPose = 0.36;
-      throwCooldown = SEEK.throwEvery;
+      throwCooldown = state.throwEvery ?? SEEK.throwEvery;
       released = false;
     }
     if (throwPose > 0.12) {

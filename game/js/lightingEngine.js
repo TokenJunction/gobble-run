@@ -90,5 +90,21 @@ export function createLighting(scene) {
     portalLight.intensity = active ? 48 : 0;
   }
 
-  return { sun, hemi, ovens, portalLight, apply, follow, setPortal };
+  /**
+   * The quality governor owns the shadow budget: an off switch for the low tier and a map size that
+   * follows the resolution down. A resized map is released so three allocates the new one.
+   */
+  function setShadow(enabled, size) {
+    sun.castShadow = !!enabled;
+    const next = size || 1024;
+    if (sun.shadow.mapSize.x !== next) {
+      if (sun.shadow.map) {
+        sun.shadow.map.dispose();
+        sun.shadow.map = null;
+      }
+      sun.shadow.mapSize.set(next, next);
+    }
+  }
+
+  return { sun, hemi, ovens, portalLight, apply, follow, setPortal, setShadow };
 }

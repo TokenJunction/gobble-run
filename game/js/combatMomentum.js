@@ -21,6 +21,7 @@ export class CombatMomentumController {
     this.combo = 0;
     this.comboTimer = 0;
     this.parryTimer = 0;
+    this.parryMax = PARRY_WINDOW;
     this.parryCooldown = 0;
     this.hitstopTimer = 0;
     this.overdriveTimer = 0;
@@ -31,6 +32,7 @@ export class CombatMomentumController {
     this.combo = 0;
     this.comboTimer = 0;
     this.parryTimer = 0;
+    this.parryMax = PARRY_WINDOW;
     this.parryCooldown = 0;
     this.hitstopTimer = 0;
     this.overdriveTimer = 0;
@@ -42,7 +44,7 @@ export class CombatMomentumController {
 
   /** The perfect core of the window is its first 140 ms. */
   get perfectArmed() {
-    return this.parryTimer > PARRY_WINDOW - PERFECT_WINDOW;
+    return this.parryTimer > this.parryMax - PERFECT_WINDOW;
   }
 
   get overdrive() {
@@ -56,9 +58,11 @@ export class CombatMomentumController {
     return 'D';
   }
 
-  triggerParry() {
+  /** `spread` widens the whole window, and the perfect core moves with it. */
+  triggerParry(spread = 1) {
     if (this.parryCooldown > 0) return false;
-    this.parryTimer = PARRY_WINDOW;
+    this.parryMax = PARRY_WINDOW * Math.max(1, spread);
+    this.parryTimer = this.parryMax;
     this.parryCooldown = PARRY_COOLDOWN;
     return true;
   }

@@ -7,7 +7,23 @@ import { createAtlas, createSky, MODES, TILES } from './palette.js';
 import { createPerfGovernor } from './perfGovernor.js';
 import { createFeel } from './feel.js';
 import { createAudio } from './audioSynth.js';
-import { ACTS, RUN, TURKEY, CHASE, SCORE, CAMERA, DRIVE, FIELD, BUSH, SEEK, CORN, actAt } from './storyMap.js';
+import {
+  ACTS,
+  RUN,
+  TURKEY,
+  CHASE,
+  SCORE,
+  CAMERA,
+  DRIVE,
+  FIELD,
+  BUSH,
+  SEEK,
+  CORN,
+  actAt,
+  BOSSES,
+  SILAS_TIERS,
+} from './storyMap.js';
+import { BossDuel, createBossRig } from './bossFight.js';
 import { createLighting } from './lightingEngine.js';
 import { createPhysics } from './physicsWorld.js';
 import { createTurkey } from './turkeyRig.js';
@@ -53,7 +69,22 @@ camera.position.set(0.8, 3.4, 5.6);
 camera.lookAt(0, 1.0, -6.4);
 
 const atlas = createAtlas(renderer);
-const governor = createPerfGovernor(renderer);
+
+// The launch quality the device probe chose, and every step the governor takes after it. Resolution,
+// shadows, shadow-map size and the particle budget move together, so a phone steps down in one go
+// rather than keeping a full-size shadow map on top of a half-size frame buffer.
+let qualityTier = null;
+let lighting = null;
+// Declared before the governor: its quality callback can fire during construction.
+let particles = null;
+function applyQuality(tier) {
+  qualityTier = tier;
+  renderer.shadowMap.enabled = !!tier.shadows;
+  if (lighting) lighting.setShadow(tier.shadows, tier.shadowMapSize);
+  if (particles) particles.setScale(tier.particleScale);
+  document.body.dataset.quality = tier.id;
+}
+const governor = createPerfGovernor(renderer, { onQuality: applyQuality });
 
 const fieldMaterial = new THREE.MeshStandardMaterial({
   color: 0xffffff,
@@ -79,11 +110,38 @@ const skyGradients = {
   2: ['#070a16', '#161d33', '#332a44'],
 };
 
-const lighting = createLighting(scene);
+lighting = createLighting(scene);
+lighting.setShadow(!!qualityTier?.shadows, qualityTier?.shadowMapSize ?? 1024);
 const kip = createTurkey(atlas);
 scene.add(kip.root);
 const chef = createChef(atlas);
 scene.add(chef.root);
+
+// The gate bosses, their duel state machine, the ring that telegraphs a strike, and the plate Kip
+// picks up off the first one.
+const bossRig = createBossRig(atlas);
+scene.add(bossRig.root);
+const duel = new BossDuel();
+const warnRing = new THREE.Mesh(
+  new THREE.RingGeometry(0.82, 1, 40),
+  new THREE.MeshBasicMaterial({
+    color: 0xff4a2a,
+    transparent: true,
+    opacity: 0.72,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  }),
+);
+warnRing.rotation.x = -Math.PI / 2;
+warnRing.visible = false;
+scene.add(warnRing);
+const armourPlate = new THREE.Mesh(
+  new THREE.BoxGeometry(0.6, 0.46, 0.14),
+  new THREE.MeshStandardMaterial({ color: 0x9aa6b8, metalness: 0.62, roughness: 0.34 }),
+);
+armourPlate.position.set(0, 0.92, 0.42);
+armourPlate.visible = false;
+kip.root.add(armourPlate);
 // Hedges, bush patches and the sight lines between them: one field, built once.
 const roamField = createField(scene, atlas);
 
@@ -92,7 +150,6 @@ let cornField = null;
 let barn = null;
 let countertop = null;
 let physics = null;
-let particles = null;
 const custom = createCustomization(document);
 
 // Two cameras, one of which the prism on the counter switches to.
@@ -111,6 +168,7 @@ const swoopFrom = new THREE.Vector3();
 const swoopLook = new THREE.Vector3();
 const chaseLook = new THREE.Vector3();
 const lookTmp = new THREE.Vector3();
+const bossLook = new THREE.Vector3();
 const pointerScreen = { x: window.innerWidth * 0.5, y: window.innerHeight * 0.45 };
 const combat = new CombatMomentumController();
 
@@ -245,6 +303,14 @@ const world = {
   turnPrompt: false,
   turnProgress: 0,
   turnCount: 0,
+  bossActive: false,
+  bossIndex: 0,
+  nextBoss: 0,
+  bossWinT: 0,
+  bossesBeaten: 0,
+  silasTier: 0,
+  armourCharges: 0,
+  rewardPending: null,
 };
 
 const BASE_MODS = {
@@ -263,6 +329,11 @@ const BASE_MODS = {
   rowGapScale: 1,
   scoreScale: 0,
   camBack: 0,
+  // What the gates hand over: armour charges a duel, and the skills a cook drops when he falls.
+  armorHits: 0,
+  gobbleDamage: 1,
+  staggerBonus: 0,
+  parryWindow: 1,
 };
 const mods = { ...BASE_MODS };
 const taken = [];
@@ -386,6 +457,23 @@ function resetWorld() {
   world.turnPrompt = false;
   world.turnProgress = 0;
   world.turnCount = 0;
+  world.bossActive = false;
+  world.bossIndex = 0;
+  world.nextBoss = 0;
+  world.bossWinT = 0;
+  world.bossesBeaten = 0;
+  world.silasTier = 0;
+  world.armourCharges = 0;
+  world.rewardPending = null;
+  duel.end();
+  bossRig.reset();
+  warnRing.visible = false;
+  armourPlate.visible = false;
+  armourPlate.material.color.setHex(0x9aa6b8);
+  armourPlate.material.metalness = 0.62;
+  chef.root.visible = true;
+  hud.boss(null);
+  hud.bannerHide();
   kip.setVisible(true);
   document.body.classList.remove('spotted');
 
@@ -846,8 +934,19 @@ function resolveDeflection(knife) {
 
 /** A click opens the window; the blade you aimed at is caught in the same frame if it is there. */
 function tryParry() {
-  if (!physics || world.screen !== 'play' || world.hidden) return;
-  if (!combat.triggerParry()) return;
+  if (world.screen !== 'play' || world.hidden) return;
+  // A duel answers with the same button: a gobble into a staggered cook, a parry window into a
+  // cleave. The window is opened by the player and read by the duel on the frame the blade lands.
+  if (world.bossActive) {
+    if (duel.staggered) {
+      bossGobble();
+      return;
+    }
+    combat.triggerParry(mods.parryWindow);
+    return;
+  }
+  if (!physics) return;
+  if (!combat.triggerParry(mods.parryWindow)) return;
   const blade = aimBlade() || nearbyBlade(2.6);
   if (blade) resolveDeflection(blade);
 }
@@ -874,6 +973,8 @@ function onHazard(kind) {
 function die() {
   if (world.screen !== 'play') return;
   cancelTurn();
+  warnRing.visible = false;
+  hud.boss(null);
   world.screen = 'dying';
   world.escaped = false;
   dyingTimer = 0;
@@ -913,6 +1014,11 @@ function runArchetype(state, win) {
 
 function finishRun() {
   world.screen = 'over';
+  world.bossActive = false;
+  duel.end();
+  bossRig.root.visible = false;
+  warnRing.visible = false;
+  hud.boss(null);
   overClock = 0;
   feel.setSlowmo(1, 8);
   const best = Math.max(world.best, Math.floor(world.score));
@@ -929,6 +1035,312 @@ function finishRun() {
   photoTag.style.opacity = '0';
 }
 
+/* ------------------------------------------------------------------ boss gates */
+
+/**
+ * A gate stops the run. Kip is parked a boss's reach in front of him, the field stops scrolling and
+ * the duel takes over until the cook is on the ground.
+ */
+function startBoss(index) {
+  const def = BOSSES[index];
+  if (!def) return;
+  leaveCover();
+  cancelTurn();
+  // The gate stands where the lane is clear: a duel behind a bush patch is a fight you cannot read,
+  // so the line is nudged a few metres until the middle of the field is empty ground.
+  const gateZ = -Math.max(world.distance, def.gate);
+  let clearZ = gateZ;
+  for (const offset of [0, -7, -13, 7, 13]) {
+    const z = gateZ - offset;
+    if (!roamField.bushAt(0, z) && !roamField.bushAt(-3.4, z) && !roamField.bushAt(3.4, z)) {
+      clearZ = z;
+      break;
+    }
+  }
+  world.bossActive = true;
+  world.bossIndex = index;
+  world.bossWinT = 0;
+  world.speed = 0;
+  world.throttle = 0;
+  world.vx = 0;
+  world.heading = 0;
+  camHeading = 0;
+  world.turn = 0;
+  world.fx = 0;
+  world.fz = clearZ;
+  world.distance = Math.max(world.distance, -clearZ);
+  hud.bossMode(true);
+  if (physics) physics.knives.slice().forEach((knife) => physics.removeKnife(knife));
+  bossRig.configure(index);
+  bossRig.root.position.set(0, 0, world.fz - def.gap);
+  bossRig.root.rotation.y = 0;
+  bossRig.root.visible = true;
+  chef.root.visible = false;
+  warnRing.visible = false;
+  duel.begin(index, {
+    gobbleDamage: mods.gobbleDamage,
+    staggerBonus: mods.staggerBonus,
+  });
+  world.armourCharges = mods.armorHits;
+  hud.show('play');
+  hud.banner({ sub: def.sub, name: def.name, line: def.line }, 2.8);
+  hud.status(def.line);
+  audio.alert(2);
+  audio.bed(false);
+  feel.setSlowmo(0.55, 1.4);
+  buzz([30, 40, 30]);
+}
+
+/** A cleave that lands. Armour eats the first one of a duel. */
+function bossHit() {
+  if (world.invuln > 0) return;
+  if (world.armourCharges > 0) {
+    world.armourCharges -= 1;
+    world.invuln = 0.9;
+    feel.punch(0.05, 0.26);
+    audio.parry(2);
+    hud.callout('ARMOUR HOLDS', 'cyan');
+    return;
+  }
+  world.lives -= 1;
+  world.invuln = 1.25;
+  world.fx = Math.max(-7.4, Math.min(7.4, world.fx + (world.fx >= 0 ? 1.5 : -1.5)));
+  combat.breakCombo();
+  world.combo = combat.combo;
+  feel.punch(0.09, 0.4);
+  audio.hit();
+  hud.callout('CLEAVED', 'red');
+  if (particles) particles.burst(world.fx, 1.1, world.fz, 22, 4.6, 4);
+  if (world.lives <= 0) die();
+}
+
+/** One gobble into a staggered cook. Returns true when it landed. */
+function bossGobble() {
+  if (!duel.active || !duel.staggered) return false;
+  const wasPhase = duel.phase;
+  const damage = duel.gobble();
+  if (!damage) return false;
+  world.gobbleFlash = 0.3;
+  world.gobbles += 1;
+  world.score += SCORE.bossHit * damage;
+  audio.gobble();
+  audio.parry(4);
+  feel.punch(0.045, 0.24);
+  const at = bossRig.root.position;
+  if (particles) particles.burst(at.x, 2.1, at.z, 26, 5.2, 4.4);
+  hud.callout(damage > 1 ? `GOBBLE \u00d7${damage}` : 'GOBBLE', 'gold');
+  if (duel.phase > wasPhase) {
+    hud.banner({ sub: `Phase ${duel.phase}`, name: 'HE IS NOT HOLDING BACK', line: '' }, 1.7);
+    audio.alert(1);
+  }
+  return true;
+}
+
+/** The duel's own frame: strafe, read the telegraph, answer it, open him up. */
+function bossUpdate(dt) {
+  const def = BOSSES[world.bossIndex];
+
+  // In a duel the A/D keys slide Kip across the gate instead of turning him: he is fighting, not
+  // driving, and a chase camera that spins would make the telegraph unreadable.
+  const strafe =
+    (held.has('KeyD') || held.has('ArrowRight') ? 1 : 0) -
+    (held.has('KeyA') || held.has('ArrowLeft') ? 1 : 0);
+  const burn = world.dashT > 0 ? 1.9 : 1;
+  world.fx = Math.max(-7.4, Math.min(7.4, world.fx + strafe * 6.4 * burn * dt));
+  world.heading = 0;
+  world.turn += (strafe - world.turn) * Math.min(1, dt * 8);
+  world.speed = 0;
+  world.x = world.fx;
+  world.distance = Math.max(world.distance, -world.fz);
+  // No bush prompt or oven prompt survives into a duel: there is nothing to hide from but him.
+  world.hidePrompt = false;
+  world.turnPrompt = false;
+
+  if (world.dashT > 0) world.dashT -= dt;
+  if (world.dashCd > 0) world.dashCd -= dt;
+  if (world.invuln > 0) world.invuln -= dt;
+  if (world.parriedFlash > 0) world.parriedFlash -= dt;
+
+  if (world.airborne) {
+    world.vy += TURKEY.gravity * dt;
+    world.y += world.vy * dt;
+    if (world.y <= 0) {
+      world.y = 0;
+      world.vy = 0;
+      world.airborne = false;
+    }
+  }
+
+  kip.root.position.set(world.fx, world.y, world.fz);
+  kip.root.rotation.y = Math.PI - world.heading - world.turn * 0.16;
+  kip.update(dt, {
+    airborne: world.airborne,
+    sliding: false,
+    dashing: world.dashT > 0,
+    speed: 0,
+    sneaking: false,
+    parried: world.parriedFlash > 0,
+    lean: Math.max(-1, Math.min(1, world.turn)),
+    look: 0,
+    panic: 0.7,
+    gobble: (world.gobbleFlash ?? 0) > 0,
+  });
+  if (world.gobbleFlash > 0) world.gobbleFlash -= dt;
+  if (particles) particles.update(dt);
+
+  bossRig.root.position.set(0, 0, world.fz - def.gap);
+  bossRig.update(dt, duel.state, duel.phase);
+
+  // The ring closes on Kip's feet through the wind-up: red is a parry, amber is a charge.
+  if (duel.state === 'windup') {
+    warnRing.visible = true;
+    const grow = 3.6 - 2.5 * duel.telegraph;
+    warnRing.position.set(0, 0.06, world.fz - def.gap * 0.45);
+    warnRing.scale.setScalar(grow);
+    warnRing.material.color.setHex(duel.attack === 'charge' ? 0xffb347 : 0xff4a2a);
+  } else {
+    warnRing.visible = false;
+  }
+
+  const events = duel.update(dt, {
+    guarded: combat.parryArmed,
+    dodging: world.dashT > 0,
+    x: world.fx,
+    bossX: 0,
+  });
+
+  for (const event of events) {
+    if (event === 'windup') {
+      hud.status(duel.attack === 'charge' ? 'HE IS COMING \u2014 MOVE OR BURN' : 'CLEAVE \u2014 PARRY');
+      audio.alert(1);
+    } else if (event === 'defended') {
+      const result = combat.resolveIncomingHit();
+      world.parries += 1;
+      world.score += Math.round(result.points * (1 + mods.scoreScale));
+      world.parriedFlash = 1;
+      if (result.dashReset) world.dashCd = 0;
+      feel.punch(result.outcome === 'perfect' ? 0.04 : 0.024, result.outcome === 'perfect' ? 0.32 : 0.18);
+      audio.parry(combat.combo);
+      buzz(result.outcome === 'perfect' ? 18 : 10);
+      hud.callout(result.outcome === 'perfect' ? 'PERFECT DEFLECTION' : 'DEFLECTED', 'cyan');
+      if (particles) particles.burst(world.fx, 1.4, world.fz - 1.2, 16, 5, 4);
+    } else if (event === 'dodged') {
+      world.score += 90;
+      world.lastDodge = world.time;
+      hud.callout('SIDE STEP +90', 'gold');
+      audio.whoosh();
+    } else if (event === 'hit') {
+      bossHit();
+      if (world.screen !== 'play') return;
+    } else if (event === 'stagger') {
+      hud.banner({ sub: 'Opening', name: 'STAGGERED', line: 'GOBBLE \u2014 G or tap' }, 1.9);
+      hud.callout('HE IS OPEN', 'gold');
+      feel.setSlowmo(0.5, 0.7);
+      audio.parry(6);
+    }
+  }
+
+  combat.step(dt);
+  world.combo = combat.combo;
+  world.parryGlow = combat.parryCooldown <= 0 ? 1 : 0;
+
+  if (duel.defeated && world.bossWinT <= 0) {
+    world.bossWinT = 2.5;
+    world.score += SCORE.bossKill;
+    bossRig.update(0.016, 'won', duel.phase);
+    hud.boss(null);
+    hud.banner({ sub: def.sub, name: 'GATE BROKEN', line: `${def.armor.name} \u00b7 ${def.skill.name}` }, 2.4);
+    audio.fanfare(true);
+    feel.setSlowmo(0.32, 2.6);
+    buzz([40, 60, 40]);
+  }
+  if (world.bossWinT > 0) {
+    world.bossWinT -= dt;
+    if (world.bossWinT <= 0) {
+      world.bossWinT = 0;
+      openReward();
+      return;
+    }
+  }
+
+  hud.boss({
+    sub: def.sub,
+    name: def.name,
+    hp: duel.hp,
+    maxHp: duel.maxHp,
+    phase: duel.phase,
+    answer: duel.staggered ? 'GOBBLE' : `ANSWER: ${duel.answer}`,
+    staggered: duel.staggered,
+    warning: duel.state === 'windup',
+  });
+  hud.update(world, actAt(world.distance).name);
+  hud.aim(pointerScreen.x, pointerScreen.y, false, false);
+  hud.combat(combat.rank, combat.heat, combat.overdrive);
+  lighting.follow(scratch.set(world.fx, 0, world.fz), []);
+  fieldMaterial.map.offset.set(world.fx / 1.8, world.fz / 4.6);
+}
+
+/** The gate's spoils: an armour plate and a skill, then the field again. */
+function openReward() {
+  const def = BOSSES[world.bossIndex];
+  world.rewardPending = def;
+  world.screen = 'reward';
+  hud.boss(null);
+  hud.reward({
+    kicker: def.sub,
+    title: `${def.name} falls`,
+    line: 'He drops the cleaver and the field goes quiet. Take what he was carrying.',
+    armor: def.armor.name,
+    armorNote: def.armor.note,
+    skill: def.skill.name,
+    skillNote: def.skill.note,
+  });
+  hud.show('reward');
+  audio.bed(false);
+  feel.setSlowmo(1, 2);
+}
+
+function applyReward() {
+  if (world.screen !== 'reward') return;
+  const def = world.rewardPending ?? BOSSES[world.bossIndex];
+  world.rewardPending = null;
+  world.bossesBeaten += 1;
+  world.nextBoss = Math.min(BOSSES.length, world.bossesBeaten);
+  // Every gate winds Silas up one notch: not trying, walking, angry, done with you.
+  world.silasTier = Math.min(SILAS_TIERS.length - 1, world.bossesBeaten);
+  world.lifeSlots = Math.min(4, world.lifeSlots + 1);
+  world.lives = Math.min(world.lifeSlots, world.lives + 1);
+  mods.armorHits += 1;
+  if (world.bossIndex === 0) {
+    mods.gobbleDamage = 2;
+    armourPlate.visible = true;
+  } else if (world.bossIndex === 1) {
+    mods.staggerBonus += 1.2;
+    mods.parryWindow = 1.3;
+  } else {
+    mods.gobbleDamage = 2;
+    mods.staggerBonus += 1.2;
+    armourPlate.material.color.setHex(0xf2c14e);
+    armourPlate.material.metalness = 0.85;
+  }
+  duel.end();
+  bossRig.root.visible = false;
+  warnRing.visible = false;
+  world.bossActive = false;
+  // The beaten cook is not finished, and now he is really trying.
+  chef.root.visible = true;
+  world.silasStun = Math.max(world.silasStun, 2.6);
+  world.silasDeaf = Math.max(world.silasDeaf, 2.6);
+  world.silasFixT = 0;
+  world.silasSweep = 0;
+  feel.setSlowmo(1, 5);
+  audio.bed(true);
+  world.screen = 'play';
+  hud.show('play');
+  hud.callout(`${def.armor.name.toUpperCase()} \u00b7 ${def.skill.name.toUpperCase()}`, 'cyan');
+  hud.status(`Silas is ${SILAS_TIERS[world.silasTier].name}.`);
+}
+
 /* ------------------------------------------------------------------ frame */
 
 function updateCamera(dt) {
@@ -940,8 +1352,9 @@ function updateCamera(dt) {
   if (world.screen === 'dying') {
     // Killer POV: the camera stands on the line from Kip through Silas, so the last thing the bird
     // sees is the man closing on him whatever angle he was caught at.
-    const chefX = chef.root.position.x;
-    const chefZ = chef.root.position.z;
+    // Whoever put him down is the one the last shot stands behind: a gate boss, or Silas himself.
+    const chefX = world.bossActive ? bossRig.root.position.x : chef.root.position.x;
+    const chefZ = world.bossActive ? bossRig.root.position.z : chef.root.position.z;
     let dx = chefX - kip.root.position.x;
     let dz = chefZ - kip.root.position.z;
     const reach = Math.hypot(dx, dz) || 1;
@@ -952,6 +1365,21 @@ function updateCamera(dt) {
       Math.min(1, dt * 3.4),
     );
     camera.lookAt(kip.root.position.x, 1.05, kip.root.position.z);
+    return;
+  }
+  if (world.bossActive) {
+    // A duel has its own frame: high and close enough that both birds are in shot, looking at the
+    // ground between them rather than seven metres past Kip's nose.
+    const def = BOSSES[world.bossIndex] ?? BOSSES[0];
+    const bossZ = world.fz - def.gap;
+    const k = 1 - Math.exp(-dt * 4.5);
+    camera.position.lerp(scratch.set(world.fx * 0.42, 3.45, world.fz + 7.6), k);
+    lookTmp.lerp(bossLook.set(0, 2.2, bossZ + 1.0), k);
+    camera.lookAt(lookTmp);
+    const shake = reducedMotion ? NO_SHAKE : feel.offset();
+    camera.position.x += shake.x;
+    camera.position.y += shake.y;
+    camera.rotation.z += shake.roll;
     return;
   }
   if (world.screen === 'over') {
@@ -1068,6 +1496,21 @@ function updateCamera(dt) {
 
 function playUpdate(dt) {
   world.time += dt;
+
+  // A gate is a duel until it is broken: the run stops, the cook steps out, the field waits.
+  if (
+    world.screen === 'play' &&
+    !world.bossActive &&
+    world.nextBoss < BOSSES.length &&
+    world.distance >= BOSSES[world.nextBoss].gate
+  ) {
+    startBoss(world.nextBoss);
+  }
+  if (world.bossActive) {
+    bossUpdate(dt);
+    return;
+  }
+  hud.bossMode(false);
 
   const sneaking = (held.has('ControlLeft') || held.has('ControlRight')) && !world.hidden;
   world.sneaking = sneaking;
@@ -1430,12 +1873,25 @@ function playUpdate(dt) {
     speed = SEEK.sprintSpeed;
     target = { x: 0, z: -FIELD.length };
   }
+  // How hard he is trying, by how many gates Kip has broken. Tier 0 is the teaching stretch: he
+  // stands in the field and shouts, because the first two hundred metres are about the bird.
+  const tier = SILAS_TIERS[Math.min(world.silasTier, SILAS_TIERS.length - 1)];
+  world.silasTrying = tier.name;
+  if (world.silasTier === 0) {
+    mode = 'watching';
+    speed = tier.speed;
+    sweeping = false;
+    target = { x: 2.6, z: -22 };
+  } else {
+    speed = Math.min(speed, tier.chase);
+  }
+
   world.silasMode = mode;
   world.silasPhase = sweeping ? 'sweep' : mode;
 
   // Inside the barn Silas can crowd him but not catch him: the run starts properly at the door.
   const barnSafe = world.distance < CORN.fieldStart;
-  if (!barnSafe && !world.hidden && world.invuln <= 0 && world.silasStun <= 0 && toKip < SEEK.catchRadius) {
+  if (tier.catch && !barnSafe && !world.hidden && world.invuln <= 0 && world.silasStun <= 0 && toKip < SEEK.catchRadius) {
     hud.callout("HE'S ON YOU", 'red');
     audio.alert(2);
     caughtBySilas();
@@ -1448,7 +1904,15 @@ function playUpdate(dt) {
     world.silasStun <= 0 &&
     world.speed <= SEEK.cutMaxSpeed &&
     toKip < SEEK.throwRange;
-  const chefOut = chef.update(dt, { target, speed, armed, sweeping, recovering: world.silasWinded > 0 });
+  const chefOut = chef.update(dt, {
+    target,
+    speed,
+    armed,
+    sweeping,
+    // How often he throws is the tier's business: a cook who is not trying throws nothing at all.
+    throwEvery: tier.throwEvery,
+    recovering: world.silasWinded > 0,
+  });
 
   if (chefOut.letGo && physics) {
     // He throws where Kip is going, not where he was: a turn mid-throw beats him.
@@ -1588,6 +2052,7 @@ function frame(now) {
   const raw = Math.min(0.05, (now - last) / 1000);
   last = now;
   governor.update(raw);
+  hud.tick(raw);
 
   // Once the governor has stepped down, the shadow map redraws every second or third frame.
   const shadowEvery = governor.shadowEvery;
@@ -1710,6 +2175,14 @@ window.addEventListener('keydown', (event) => {
     return;
   }
 
+  if (world.screen === 'reward') {
+    if (event.code === 'Space' || event.code === 'Enter') {
+      event.preventDefault();
+      applyReward();
+    }
+    return;
+  }
+
   if (world.screen !== 'play') return;
 
   if (DRIVE_KEYS.has(event.code)) {
@@ -1720,6 +2193,11 @@ window.addEventListener('keydown', (event) => {
   if (event.code === 'Space') {
     if (world.hidden) {
       popOut();
+      event.preventDefault();
+      return;
+    }
+    if (world.bossActive && duel.staggered) {
+      bossGobble();
       event.preventDefault();
       return;
     }
@@ -1736,7 +2214,16 @@ window.addEventListener('keydown', (event) => {
     dash();
     return;
   }
+  if (event.code === 'KeyF') {
+    tryParry();
+    event.preventDefault();
+    return;
+  }
   if (event.code === 'KeyG') {
+    if (world.bossActive) {
+      bossGobble();
+      return;
+    }
     gobble();
   }
 });
@@ -1794,6 +2281,11 @@ canvas.addEventListener('pointerdown', (event) => {
 
   if (world.screen === 'over') {
     startRun();
+    return;
+  }
+
+  if (world.screen === 'reward') {
+    applyReward();
     return;
   }
 
@@ -1916,7 +2408,7 @@ async function boot() {
   // Cover is for hiding, not for planting: nothing spawns inside a bush.
   sabotage.setClear((x, z) => !roamField.bushAt(x, z));
   countertop = createCountertop(scene, atlas);
-  particles = createParticles(scene, atlas);
+  particles = createParticles(scene, atlas, qualityTier?.particleScale ?? 1);
   custom.paint();
   bindUi();
   world.best = readBest();

@@ -77,6 +77,19 @@
 
   <button id="action-prompt" class="action-prompt" type="button" hidden></button>
   <div id="hint" class="hint" hidden></div>
+
+  <div id="boss" class="boss" hidden aria-live="polite">
+    <p class="boss-kicker" id="boss-kicker">Gate 1</p>
+    <h3 class="boss-name" id="boss-name">The Butcher’s Block</h3>
+    <div class="boss-track"><i id="boss-fill"></i></div>
+    <p class="boss-answer" id="boss-answer">PARRY</p>
+  </div>
+</div>
+
+<div id="boss-banner" class="boss-banner" hidden>
+  <p class="boss-banner-sub" id="boss-banner-sub">Gate 1</p>
+  <h2 id="boss-banner-name">The Butcher’s Block</h2>
+  <p class="boss-banner-line" id="boss-banner-line"></p>
 </div>
 
 <div id="heat-vignette"></div>
@@ -90,6 +103,7 @@
     <p class="telemetry">Preheat 425&deg;F &nbsp;·&nbsp; <b>uncooperative</b> &nbsp;·&nbsp; Node VALOS-1126</p>
     <p class="body">Chef Silas Crumb has the cleaver out and the oven already hot. Jump the hay, duck the blades, and <strong>parry</strong> the ones he throws at your head. When he gets close, break his line of sight.</p>
     <p class="stealth-note"><strong>Silas is walking the field.</strong> He comes from forty metres behind, sees twenty-four metres down a seventy-degree cone, and hears a run at twenty. Bushes are the only cover: press <kbd>E</kbd> inside one to duck in, and <kbd>E</kbd> again to pop out — always with a <strong>GOBBLE!</strong> he can hear from twenty-six metres. Keep <kbd>Ctrl</kbd> down for a quiet step. The hedges bite.</p>
+    <p class="stealth-note"><strong>Three gates, three cooks.</strong> At 250 m, 600 m and 1000 m a gate stops the run and a fight starts: parry the cleave, move out of the charge, and every third read staggers him — then <kbd>G</kbd> to gobble the opening. Every gate you break hands over a piece of turkey armour and a skill, and winds Silas up a notch. He is not even trying for the first two hundred metres.</p>
     <div class="controls">
       <span><kbd>W</kbd><kbd>S</kbd> throttle</span>
       <span><kbd>A</kbd><kbd>D</kbd> turn</span>
@@ -98,7 +112,7 @@
       <span><kbd>Shift</kbd> panic burn</span>
       <span><kbd>Ctrl</kbd> quiet</span>
       <span><kbd>E</kbd> bush</span>
-      <span><kbd>Click</kbd> blade-bounce</span>
+      <span><kbd>Click</kbd>/<kbd>F</kbd> blade-bounce</span>
       <span><kbd>G</kbd> gobble</span>
     </div>
     <p class="touch-hint">Swipe to turn · up to flutter · down to slide · tap a blade to parry · tap the prompt to duck into a bush</p>
@@ -125,6 +139,28 @@
     <h2>The pantry is open</h2>
     <div class="cards" id="draft-cards"></div>
     <p class="tiny">Press 1, 2 or 3 — or click a card</p>
+  </div>
+</div>
+
+<div id="reward" class="screen" hidden>
+  <div class="draft-card reward-card">
+    <p class="kicker" id="reward-kicker">Gate 1 broken</p>
+    <h2 id="reward-title">The Butcher’s Block falls</h2>
+    <p class="body" id="reward-line">He drops the cleaver. Something in the field is glowing.</p>
+    <div class="reward-grid">
+      <div class="reward-item">
+        <span class="reward-tag">Turkey armour</span>
+        <strong id="reward-armor">Turkey Armour</strong>
+        <p class="tiny" id="reward-armor-note"></p>
+      </div>
+      <div class="reward-item">
+        <span class="reward-tag">Skill</span>
+        <strong id="reward-skill">Beak Rush</strong>
+        <p class="tiny" id="reward-skill-note"></p>
+      </div>
+    </div>
+    <button id="reward-go" class="action primary" type="button">Take it to the field <kbd>Space</kbd></button>
+    <p class="tiny">Silas is going to hear about this.</p>
   </div>
 </div>
 

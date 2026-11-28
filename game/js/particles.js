@@ -6,7 +6,7 @@ import * as THREE from '../vendor/three.module.min.js';
 
 const CAPACITY = 220;
 
-export function createParticles(scene, atlas) {
+export function createParticles(scene, atlas, scale = 1) {
   const positions = new Float32Array(CAPACITY * 3);
   const velocities = new Float32Array(CAPACITY * 3);
   const life = new Float32Array(CAPACITY);
@@ -29,8 +29,11 @@ export function createParticles(scene, atlas) {
 
   for (let index = 0; index < CAPACITY; index += 1) positions[index * 3 + 1] = -50;
 
+  let density = scale;
+
   function burst(x, y, z, count, spread, lift) {
-    for (let index = 0; index < count; index += 1) {
+    const total = Math.max(1, Math.round(count * density));
+    for (let index = 0; index < total; index += 1) {
       const slot = cursor % CAPACITY;
       cursor += 1;
       positions[slot * 3] = x;
@@ -70,5 +73,11 @@ export function createParticles(scene, atlas) {
     geometry.attributes.position.needsUpdate = true;
   }
 
-  return { burst, update, clear };
+  /** The governor's particle budget: a phone throws half the feathers of a desktop. */
+  function setScale(next) {
+    density = Math.max(0.2, Math.min(1.5, next || 1));
+    material.size = density < 0.7 ? 0.2 : 0.16;
+  }
+
+  return { burst, update, clear, setScale };
 }
