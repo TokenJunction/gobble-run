@@ -2,7 +2,8 @@
 
 export const RUN = {
   lanes: [-2.4, 0, 2.4],
-  startSpeed: 13,
+  // He stands still until the player asks: no run-up on the first frame of a run.
+  startSpeed: 0,
   maxSpeed: 30,
   escapeMetres: 1200,
   lives: 3,
@@ -131,15 +132,28 @@ export const TURN = {
 
 export const ACTS = [
   {
-    name: 'The Kitchen',
+    // Thirty metres of barn: the opening, not a chapter, so no pantry draft happens here.
+    name: 'The Barn',
     start: 0,
-    end: 400,
+    end: 30,
     floor: 'wood',
-    fog: 0x6b3a30,
-    fogDensity: 0.011,
-    verge: 0x3a2214,
-    sky: 0x2a1420,
+    fog: 0x4a2a20,
+    fogDensity: 0.014,
+    verge: 0x2a1a12,
+    sky: 0x1b110c,
     props: 'kitchen',
+    draft: false,
+  },
+  {
+    name: 'The Dirt Cornfield',
+    start: 30,
+    end: 400,
+    floor: 'straw',
+    fog: 0x6b5c33,
+    fogDensity: 0.0085,
+    verge: 0x3c3a1c,
+    sky: 0x3a2a18,
+    props: 'courtyard',
   },
   {
     name: 'The Forked Courtyard',
@@ -164,6 +178,13 @@ export const ACTS = [
     props: 'timberline',
   },
 ];
+
+// The cornfield: standing rows the length of the run, and the spots where Silas breaks out of them.
+export const CORN = {
+  fieldStart: 30,
+  ambushAt: [140, 380, 620, 900],
+  sway: 0.3,
+};
 
 export function actIndexAt(distance) {
   for (let index = ACTS.length - 1; index >= 0; index -= 1) {

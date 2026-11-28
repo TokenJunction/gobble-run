@@ -7,13 +7,15 @@ import { createAtlas, createSky, MODES, TILES } from './palette.js';
 import { createPerfGovernor } from './perfGovernor.js';
 import { createFeel } from './feel.js';
 import { createAudio } from './audioSynth.js';
-import { ACTS, RUN, TURKEY, CHASE, SCORE, CAMERA, DRIVE, FIELD, BUSH, SEEK, actAt } from './storyMap.js';
+import { ACTS, RUN, TURKEY, CHASE, SCORE, CAMERA, DRIVE, FIELD, BUSH, SEEK, CORN, actAt } from './storyMap.js';
 import { createLighting } from './lightingEngine.js';
 import { createPhysics } from './physicsWorld.js';
 import { createTurkey } from './turkeyRig.js';
 import { createChef } from './farmerAI.js';
 import { createField } from './freeField.js';
 import { createSabotage } from './sabotageSystem.js';
+import { createCornField, clumpNear } from './cornField.js';
+import { createBarn } from './barnInterior.js';
 import { drawCards, createDraft } from './pantryDraft.js';
 import { createKillCam } from './killCamBuffer.js';
 import { createHud } from './diegeticHud.js';
@@ -86,6 +88,8 @@ scene.add(chef.root);
 const roamField = createField(scene, atlas);
 
 let sabotage = null;
+let cornField = null;
+let barn = null;
 let countertop = null;
 let physics = null;
 let particles = null;
@@ -158,7 +162,6 @@ function applyDisplaySettings() {
 if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) {
   document.body.classList.add('touch');
 }
-const touchMode = document.body.classList.contains('touch');
 
 const portal = new THREE.Group();
 const ring = new THREE.Mesh(
@@ -301,6 +304,7 @@ function applyAct(index) {
   fieldMaterial.needsUpdate = true;
   lighting.apply(countertop ? countertop.mode : 'hearth', act);
   if (sabotage) sabotage.setAct(index);
+  cornField?.setVisible(index >= 1);
 }
 
 function resetWorld() {
@@ -308,6 +312,7 @@ function resetWorld() {
   world.speed = RUN.startSpeed;
   world.vx = 0;
   world.throttle = 0;
+  world.ambushDone = [];
   world.coastRate = DRIVE.start / DRIVE.release;
   world.heading = 0;
   world.turn = 0;
@@ -387,7 +392,8 @@ function resetWorld() {
   hud.clearCallouts();
   if (particles) particles.clear();
 
-  if (sabotage) sabotage.reset(0);
+  // The barn is a prologue, not an obstacle course: the first hazards wait out in the corn.
+  if (sabotage) sabotage.reset(-CORN.fieldStart - 12);
   if (physics) {
     physics.knives.slice().forEach((knife) => physics.removeKnife(knife));
   }
@@ -413,7 +419,7 @@ function startRun() {
   const usingTouch = document.body.classList.contains('touch');
   hud.hint(
     usingTouch
-      ? 'Swipe to steer · tap parry · up flutter · down slide'
+      ? 'Left stick drives and steers · buttons parry, hide, dash, slide, jump'
       : 'W/S throttle · A/D turn · Space flutter · C slide · Shift dash · Ctrl quiet · E bushes',
     7000,
   );
@@ -1028,11 +1034,12 @@ function playUpdate(dt) {
   const top = world.hidden
     ? BUSH.hiddenSpeed
     : Math.min(DRIVE.max, DRIVE.start + world.distance * 0.0132) * gate;
+  // No auto-throttle on touch: the left stick and the pad's buttons are the only things that move
+  // Kip, so a phone player drives him exactly the way a keyboard player does.
   const throttle = bot
     ? bot.throttle
     : (held.has('KeyW') || held.has('ArrowUp') ? 1 : 0) -
-        (held.has('KeyS') || held.has('ArrowDown') ? 1 : 0) ||
-      (touchMode ? 1 : 0);
+      (held.has('KeyS') || held.has('ArrowDown') ? 1 : 0);
   const reverseTop = world.hidden ? BUSH.hiddenSpeed * 0.6 : DRIVE.reverse * gate;
   const targetSpeed = throttle > 0 ? top : throttle < 0 ? -reverseTop : 0;
   const toward = targetSpeed - world.speed;
@@ -1064,6 +1071,8 @@ function playUpdate(dt) {
 
   // Distance is measured toward the gate only: turning and reversing earn nothing.
   world.distance = Math.max(world.distance, -world.fz);
+  cornField?.update(performance.now() / 1000, world.distance);
+  barn?.update(world.distance);
   const gained = Math.max(0, -headZ * world.speed) * dt;
   world.score += gained * SCORE.perMetre * (1 + mods.scoreScale) * (combat.overdrive ? 2 : 1);
 
@@ -1164,6 +1173,31 @@ function playUpdate(dt) {
   const toKipZ = world.fz - silas.z;
   const toKip = Math.hypot(toKipX, toKipZ);
   world.gap = toKip;
+
+  // Corn ambushes: at set distances Silas breaks out of the standing rows ahead and plants himself
+  // across the line, spending the same committed cut the chase already uses, so it is telegraphed.
+  if (world.act >= 1) {
+    if (!world.ambushDone) world.ambushDone = [];
+    const due = CORN.ambushAt.find(
+      (spot) => !world.ambushDone.includes(spot) && world.distance >= spot,
+    );
+    if (due !== undefined && world.silasCutCd <= 0 && world.silasStun <= 0) {
+      world.ambushDone.push(due);
+      const side = world.ambushSide ?? 1;
+      world.ambushSide = -side;
+      world.silasCutFast = true;
+      world.silasCutLeg = 0;
+      world.silasCutT = SEEK.cutTime;
+      world.silasCutCd = SEEK.cutCooldown;
+      // He comes out of a standing clump of corn in the lane, not from the abstract edge of the field.
+      const clump = clumpNear(world.distance + 8, side);
+      world.silasCutX = Math.max(-FIELD.halfWidth + 1.2, Math.min(FIELD.halfWidth - 1.2, clump.x));
+      world.silasCutZ = clump.z;
+      audio.whoosh();
+      hud.callout('SILAS BURSTS OUT OF THE CORN', 'red');
+      audio.alert(1);
+    }
+  }
 
   let seen = false;
   if (!world.hidden && toKip > 0.01 && toKip <= SEEK.sight) {
@@ -1351,7 +1385,9 @@ function playUpdate(dt) {
   world.silasMode = mode;
   world.silasPhase = sweeping ? 'sweep' : mode;
 
-  if (!world.hidden && world.invuln <= 0 && world.silasStun <= 0 && toKip < SEEK.catchRadius) {
+  // Inside the barn Silas can crowd him but not catch him: the run starts properly at the door.
+  const barnSafe = world.distance < CORN.fieldStart;
+  if (!barnSafe && !world.hidden && world.invuln <= 0 && world.silasStun <= 0 && toKip < SEEK.catchRadius) {
     hud.callout("HE'S ON YOU", 'red');
     audio.alert(2);
     caughtBySilas();
@@ -1402,7 +1438,13 @@ function playUpdate(dt) {
   // The draft opens on the boundary of the act after the one being played, once.
   const nextActIndex = world.act + 1;
   if (ACTS[nextActIndex] && world.distance >= ACTS[nextActIndex].start) {
-    openDraft(nextActIndex);
+    // Leaving a draft-free act (the barn) hands straight over to the next one.
+    if (ACTS[world.act] && ACTS[world.act].draft === false) {
+      world.act = nextActIndex;
+      applyAct(nextActIndex);
+    } else {
+      openDraft(nextActIndex);
+    }
   }
 
   portal.visible = world.distance > 1030;
@@ -1819,6 +1861,8 @@ async function boot() {
   }
 
   sabotage = createSabotage(scene, atlas, physics);
+  cornField = createCornField(scene);
+  barn = createBarn(scene);
   // Cover is for hiding, not for planting: nothing spawns inside a bush.
   sabotage.setClear((x, z) => !roamField.bushAt(x, z));
   countertop = createCountertop(scene, atlas);

@@ -1342,3 +1342,112 @@ body.reduce-motion #suspicion-fill,
 body.reduce-motion .hud-pause {
   transition: none;
 }
+
+/* ---------- the on-screen controller ---------- */
+
+#pad {
+  position: fixed;
+  inset: auto 0 0 0;
+  display: none;
+  align-items: flex-end;
+  justify-content: space-between;
+  padding: 0 max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  pointer-events: none;
+  z-index: 40;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+body.touch.pad-on #pad { display: flex; }
+
+.pad-stick { pointer-events: auto; }
+
+.pad-base {
+  width: 132px;
+  height: 132px;
+  border-radius: 50%;
+  border: 1px solid rgba(246, 239, 227, .26);
+  background: radial-gradient(circle at 50% 50%, rgba(22, 17, 13, .5), rgba(22, 17, 13, .18));
+  backdrop-filter: blur(3px);
+  display: grid;
+  place-items: center;
+  touch-action: none;
+}
+
+.pad-knob {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  border: 1px solid rgba(240, 192, 96, .55);
+  background: radial-gradient(circle at 40% 35%, rgba(240, 138, 60, .85), rgba(200, 95, 31, .65));
+  box-shadow: 0 6px 18px -8px rgba(0, 0, 0, .9);
+  transition: transform .06s linear;
+}
+
+#pad.stick-on .pad-knob { transition: none; }
+
+.pad-buttons {
+  pointer-events: auto;
+  display: grid;
+  grid-template-columns: repeat(3, 62px);
+  grid-auto-rows: 62px;
+  gap: 10px;
+  justify-items: stretch;
+}
+
+.pad-key {
+  pointer-events: auto;
+  border-radius: 50%;
+  border: 1px solid rgba(246, 239, 227, .3);
+  background: rgba(31, 24, 17, .62);
+  color: var(--ink, #f6efe3);
+  font: 600 11px/1 ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.pad-key.held { background: rgba(224, 118, 47, .75); border-color: #ffab63; color: #1a1109; }
+
+.pad-key-wide { grid-column: span 3; border-radius: 31px; }
+
+@media (max-height: 520px) {
+  .pad-base { width: 108px; height: 108px; }
+  .pad-knob { width: 46px; height: 46px; }
+  .pad-buttons { grid-template-columns: repeat(3, 54px); grid-auto-rows: 54px; }
+}
+
+/* Finger-control fit and finish: the pad sits above every overlay, gets a soft scrim so the
+   buttons read over a busy kitchen, and the keyboard hint chips step up out of the thumbs' way. */
+#pad { z-index: 70; padding-bottom: max(24px, env(safe-area-inset-bottom)); }
+
+#pad::before {
+  content: "";
+  position: fixed;
+  inset: auto 0 0 0;
+  height: 260px;
+  background: linear-gradient(to top, rgba(10, 7, 5, .62), rgba(10, 7, 5, 0));
+  pointer-events: none;
+}
+
+body.touch #hud-dash,
+body.touch #hud-parry { transform: translateY(-84px); }
+
+body.touch .pad-key { font-size: 12px; }
+
+/* The buttons have to read at arm's length, over a moving kitchen: solid disc, bold label. */
+body.touch .pad-key {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  color: #fdf6ea;
+  background: rgba(20, 14, 9, .82);
+  border-color: rgba(246, 239, 227, .45);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .8);
+}
+
+/* The keyboard-ready chips duplicate the pad's own buttons, so they stand down on touch. */
+body.touch #hud-dash,
+body.touch #hud-parry { display: none; }
