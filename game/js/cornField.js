@@ -1,23 +1,26 @@
 // The corn the field runs through: tall standing rows packed right up to the edge of the lane, and
-// clumps standing in the lane itself that Silas can break out of. Everything is instanced — two draw
-// calls for the whole run — and the movement is a vertex-shader sway phased by world position, so a
-// wall of corn costs nothing per frame on the CPU.
+// clumps standing in the lane itself that Silas can break out of. Everything is instanced — one draw
+// call for the plants at arm's length, one for the belts behind them — and the movement is a
+// vertex-shader sway phased by world position, so a wall of corn costs nothing per frame on the CPU.
+//
+// The plants themselves come from cornGeometry.js: maize with arching leaves, a husked ear and a
+// tassel, because a cone with a gold tip on it is an asparagus spear.
 
 import * as THREE from '../vendor/three.module.min.js';
 import { FIELD, CORN } from './storyMap.js';
-
-const STALK_HEIGHT = 3.1;
+import { maizeGeometry, STALK_HEIGHT } from './cornGeometry.js';
 
 // Belts from the lane edge outward. The nearest are the densest and the tallest: the ones you run
-// past at arm's length, that brush the camera and hide the chef.
+// past at arm's length, that brush the camera and hide the chef. The back belts are thinner and get the
+// cheap plant, because nothing at 18 m is going to show you whether it has an ear.
 const BELTS = [
-  { x: 7.9, rows: 2, spacing: 0.8, scale: 1.06 },
-  { x: 8.9, rows: 2, spacing: 0.85, scale: 1.03 },
-  { x: 10.1, rows: 2, spacing: 0.95, scale: 1.0 },
-  { x: 11.6, rows: 2, spacing: 1.05, scale: 0.98 },
-  { x: 13.4, rows: 2, spacing: 1.18, scale: 0.95 },
-  { x: 15.8, rows: 2, spacing: 1.35, scale: 0.92 },
-  { x: 18.6, rows: 2, spacing: 1.55, scale: 0.9 },
+  { x: 7.9, rows: 2, spacing: 0.8, scale: 1.06, detail: 'near' },
+  { x: 8.9, rows: 2, spacing: 0.85, scale: 1.03, detail: 'near' },
+  { x: 10.1, rows: 2, spacing: 0.95, scale: 1.0, detail: 'near' },
+  { x: 11.6, rows: 2, spacing: 1.05, scale: 0.98, detail: 'far' },
+  { x: 13.4, rows: 2, spacing: 1.18, scale: 0.95, detail: 'far' },
+  { x: 15.8, rows: 2, spacing: 1.35, scale: 0.92, detail: 'far' },
+  { x: 18.6, rows: 2, spacing: 1.55, scale: 0.9, detail: 'far' },
 ];
 
 // Clumps inside the lane: the cover the ambush uses. Deterministic, so the run can ask for the clump
@@ -41,31 +44,39 @@ export function clumpNear(distance, side = 1) {
   return preferred[0] ?? ahead[0] ?? CLUMPS[0];
 }
 
-function stalkGeometry() {
-  const shape = new THREE.ConeGeometry(0.23, STALK_HEIGHT, 5, 1, true);
-  shape.translate(0, STALK_HEIGHT / 2, 0);
-  return shape;
-}
-
-function tasselGeometry() {
-  // A thin tip rather than a second, fatter cone: the tassel should read as the top of the stalk.
-  const shape = new THREE.ConeGeometry(0.07, 0.34, 5);
-  shape.translate(0, STALK_HEIGHT + 0.12, 0);
-  return shape;
+function plantMesh(geometry, items) {
+  const material = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.92,
+    side: THREE.DoubleSide,
+  });
+  const mesh = new THREE.InstancedMesh(geometry, material, items.length);
+  const dummy = new THREE.Object3D();
+  items.forEach((item, index) => {
+    dummy.position.set(item.x, 0, item.z);
+    dummy.rotation.y = ((index * 53) % 360) * (Math.PI / 180);
+    dummy.scale.set(item.scale, item.scale * (0.94 + ((index * 17) % 9) / 34), item.scale);
+    dummy.updateMatrix();
+    mesh.setMatrixAt(index, dummy.matrix);
+  });
+  mesh.instanceMatrix.needsUpdate = true;
+  return mesh;
 }
 
 export function createCornField(scene) {
-  const stalks = [];
+  const nearStalks = [];
+  const farStalks = [];
 
   for (const belt of BELTS) {
     const count = Math.floor((FIELD.length + 120) / belt.spacing);
+    const target = belt.detail === 'near' ? nearStalks : farStalks;
     for (let index = 0; index < count; index += 1) {
       const z = -index * belt.spacing;
       for (let row = 0; row < belt.rows; row += 1) {
         const side = row % 2 === 0 ? 1 : -1;
         const jitter = Math.sin(index * 12.9898 + row * 78.233) * 0.28;
         const offset = (row >> 1) * 0.6 * (row % 2 === 0 ? 1 : -1);
-        stalks.push({
+        target.push({
           x: belt.x * side + jitter,
           z: z + offset + ((index + row) % 3) * 0.12,
           scale: belt.scale * (0.9 + ((index * 37) % 11) / 44),
@@ -80,37 +91,17 @@ export function createCornField(scene) {
     for (let index = 0; index < ring; index += 1) {
       const angle = (index / ring) * Math.PI * 2;
       const radius = 0.55 + (index % 3) * 0.34;
-      stalks.push({
+      nearStalks.push({
         x: clump.x + Math.cos(angle) * radius,
         z: clump.z + Math.sin(angle) * radius * 0.8,
         scale: 1.02 * (0.94 + ((index * 29) % 9) / 40),
       });
     }
-    stalks.push({ x: clump.x, z: clump.z, scale: 1.08 });
+    nearStalks.push({ x: clump.x, z: clump.z, scale: 1.08 });
   }
 
-  const stalk = new THREE.InstancedMesh(
-    stalkGeometry(),
-    new THREE.MeshStandardMaterial({ color: 0x667a26, roughness: 0.92, side: THREE.DoubleSide }),
-    stalks.length,
-  );
-  const tassel = new THREE.InstancedMesh(
-    tasselGeometry(),
-    new THREE.MeshStandardMaterial({ color: 0xc9a54a, roughness: 0.85 }),
-    stalks.length,
-  );
-
-  const dummy = new THREE.Object3D();
-  stalks.forEach((item, index) => {
-    dummy.position.set(item.x, 0, item.z);
-    dummy.rotation.y = ((index * 53) % 360) * (Math.PI / 180);
-    dummy.scale.set(item.scale, item.scale * (0.94 + ((index * 17) % 9) / 34), item.scale);
-    dummy.updateMatrix();
-    stalk.setMatrixAt(index, dummy.matrix);
-    tassel.setMatrixAt(index, dummy.matrix);
-  });
-  stalk.instanceMatrix.needsUpdate = true;
-  tassel.instanceMatrix.needsUpdate = true;
+  const near = plantMesh(maizeGeometry('near'), nearStalks);
+  const far = plantMesh(maizeGeometry('far'), farStalks);
 
   // The sway: each stalk leans with the wind, phased by where it stands, so the rows ripple across
   // the field instead of breathing in unison.
@@ -135,11 +126,11 @@ export function createCornField(scene) {
     };
     material.needsUpdate = true;
   };
-  sway(stalk.material);
-  sway(tassel.material);
+  sway(near.material);
+  sway(far.material);
 
   const group = new THREE.Group();
-  group.add(stalk, tassel);
+  group.add(near, far);
   group.visible = false;
   scene.add(group);
 
@@ -149,7 +140,7 @@ export function createCornField(scene) {
 
   return {
     group,
-    count: stalks.length,
+    count: nearStalks.length + farStalks.length,
     update(time, distance) {
       uniforms.uTime.value = time;
       group.visible = enabled && distance > 20;

@@ -44,6 +44,9 @@ export function createHud(document) {
     silasPlanName: document.getElementById('silas-plan-name'),
     kipSays: document.getElementById('kip-says'),
     kipLine: document.getElementById('kip-line'),
+    fuel: document.getElementById('fuel'),
+    fuelBeats: [...document.querySelectorAll('#fuel .fuel-beats i')],
+    fuelBpm: document.getElementById('fuel-bpm'),
     call: document.getElementById('call'),
     callNotes: document.getElementById('call-notes'),
     callBeatFill: document.getElementById('call-beat-fill'),
@@ -205,6 +208,7 @@ export function createHud(document) {
     if (screen !== 'play') mutterHide();
     if (screen !== 'play') kipHide();
     if (screen !== 'play') callHide();
+    if (screen !== 'play') fuelHide();
     if (el.silasPlan) el.silasPlan.hidden = screen !== 'play';
     if (screen !== 'play' && el.boss) el.boss.hidden = true;
     if (screen === 'title' || screen === 'over') bannerHide();
@@ -252,6 +256,20 @@ export function createHud(document) {
   function mutterHide() {
     if (el.silasSays) el.silasSays.classList.remove('on');
     mutterTimer = 0;
+  }
+
+  /** The fuel track readout: four beat lights and the tempo it is running at. */
+  function fuel({ bpm, phase, playing }) {
+    if (!el.fuel) return;
+    el.fuel.hidden = !playing;
+    if (!playing) return;
+    const beat = Math.floor((phase ?? 0) * 4) % 4;
+    el.fuelBeats.forEach((dot, index) => dot.classList.toggle('on', index === beat));
+    if (el.fuelBpm) el.fuelBpm.textContent = String(bpm);
+  }
+
+  function fuelHide() {
+    if (el.fuel) el.fuel.hidden = true;
   }
 
   // The call strip: one chip per note, the current one lit. Tapping a chip presses that note, which is
@@ -463,6 +481,8 @@ export function createHud(document) {
     mutterHide,
     plan,
     kipSay,
+    fuel,
+    fuelHide,
     call,
     callStep,
     callBeat,

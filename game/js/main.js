@@ -440,6 +440,8 @@ function applyAct(index) {
 }
 
 function resetWorld() {
+  audio.fuelStop(0.2);
+  hud.fuelHide();
   world.distance = 0;
   world.speed = RUN.startSpeed;
   world.vx = 0;
@@ -609,6 +611,8 @@ function pauseGame() {
   hud.show('paused');
   photoTag.style.opacity = '1';
   audio.bed(false);
+  audio.fuelStop();
+  hud.fuelHide();
   audio.suspend();
   applyDisplaySettings();
 }
@@ -636,6 +640,8 @@ function showTitle() {
   countertop.group.visible = true;
   photoTag.style.opacity = '0';
   audio.bed(false);
+  audio.fuelStop();
+  hud.fuelHide();
   audio.suspend();
   feel.setSlowmo(1);
   hud.titleStats(world.best, `${countertop.settings.label} · ${MODES[countertop.mode].name}`);
@@ -1137,6 +1143,8 @@ function die() {
   audio.fanfare(false);
   hud.show('none');
   audio.bed(false);
+  audio.fuelStop();
+  hud.fuelHide();
   // A gate he lost is a scene of its own: the cook wins, the card says so, then the report lands.
   const bossDef = world.bossActive ? BOSSES[world.bossIndex] : null;
   if (bossDef) {
@@ -1165,6 +1173,8 @@ function escapeWin() {
   kipTaunt('win');
   hud.show('none');
   audio.bed(false);
+  audio.fuelStop();
+  hud.fuelHide();
   portal.visible = false;
 }
 
@@ -1273,6 +1283,8 @@ function startBoss(index) {
   hud.status(def.line);
   audio.alert(2);
   audio.bed(false);
+  audio.fuelStop();
+  hud.fuelHide();
   feel.setSlowmo(0.55, 1.4);
   buzz([30, 40, 30]);
 }
@@ -1578,6 +1590,8 @@ function openReward() {
   });
   hud.show('reward');
   audio.bed(false);
+  audio.fuelStop();
+  hud.fuelHide();
   feel.setSlowmo(1, 2);
 }
 
@@ -1778,6 +1792,15 @@ function updateCamera(dt) {
 
 function playUpdate(dt) {
   world.time += dt;
+
+  // The fuel track: it starts the moment he breaks 5 m and gets harder the faster he runs. The level is
+  // pace, so the arrangement thins out when he coasts and comes back when he opens it up.
+  if (world.distance > 5) {
+    audio.fuelStart();
+    const pace = Math.max(0, Math.min(1, Math.abs(world.speed) / 13));
+    audio.fuelLevel(0.3 + pace * 0.7);
+    hud.fuel({ bpm: audio.fuelBpm, phase: audio.fuelPhase, playing: audio.fuelPlaying });
+  }
 
   // ---- the fire -------------------------------------------------------------------------------
   // Two clocks, both of them his: the barn he starts in, and every hedge he hides in. Standing still
@@ -2353,6 +2376,8 @@ function openDraft(nextIndex) {
   world.screen = 'draft';
   feel.setSlowmo(0.12, 6);
   audio.bed(false);
+  audio.fuelStop();
+  hud.fuelHide();
   const cards = drawCards(taken);
   draft.show(cards, (card) => applyCard(card, nextIndex));
 }

@@ -1926,3 +1926,44 @@ body.touch #hud-parry { display: none; }
 @keyframes call-pulse {
   50% { filter: brightness(1.4); }
 }
+
+/* The fuel track: the running song, with the bar it is in and the tempo it is playing at. */
+.fuel {
+  position: fixed;
+  left: 1.5rem;
+  top: 5.3rem;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font: 700 0.55rem/1 ui-monospace, monospace;
+  letter-spacing: 0.16em;
+  color: var(--gold);
+  z-index: 8;
+  pointer-events: none;
+}
+
+.fuel[hidden] {
+  display: none;
+}
+
+.fuel-beats {
+  display: flex;
+  gap: 0.18rem;
+}
+
+.fuel-beats i {
+  width: 0.3rem;
+  height: 0.3rem;
+  border-radius: 50%;
+  background: rgba(232, 180, 90, 0.22);
+}
+
+.fuel-beats i.on {
+  background: #e8b45a;
+  box-shadow: 0 0 6px rgba(232, 180, 90, 0.75);
+}
+
+.fuel-bpm {
+  color: #f0e2c4;
+  opacity: 0.7;
+}
