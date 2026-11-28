@@ -258,7 +258,7 @@ export const SILAS_LINES = {
 // broken and each phase of a duel, and the beat shrinks a little with it, so the same four buttons get
 // harder to answer without ever asking for a new one.
 export const COMBO = {
-  tokens: ['parry', 'gobble', 'burn', 'hop'],
+  tokens: ['up', 'left', 'down', 'right'],
   baseLength: 2,
   maxLength: 6,
   // Extra tightening per gate already broken, as a fraction of the note. 5% a gate keeps the last gate

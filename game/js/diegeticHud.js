@@ -19,6 +19,9 @@ export function createHud(document) {
     heatMeter: document.getElementById('hud-heat-fill'),
     dash: document.getElementById('hud-dash'),
     parry: document.getElementById('hud-parry'),
+    stance: document.getElementById('hud-stance'),
+    kiFill: document.getElementById('hud-ki-fill'),
+    kiMeter: document.querySelector('.ki-meter'),
     suspicion: document.getElementById('suspicion'),
     suspicionFill: document.getElementById('suspicion-fill'),
     suspicionText: document.getElementById('suspicion-text'),
@@ -258,6 +261,16 @@ export function createHud(document) {
     mutterTimer = 0;
   }
 
+  /** The stance chip and the ki behind it, plus the pulse flag once an exchange is worth pulsing. */
+  function stance({ name, ki, pulse }) {
+    if (el.stance) {
+      set(el.stance, 'stance', pulse ? `${name} \u00b7 PULSE` : name);
+      el.stance.dataset.stance = name.toLowerCase();
+      el.stance.classList.toggle('pulse', !!pulse);
+    }
+    if (el.kiFill) el.kiFill.style.width = `${Math.round(Math.max(0, Math.min(100, ki)))}%`;
+  }
+
   /** The fuel track readout: four beat lights and the tempo it is running at. */
   function fuel({ bpm, phase, playing }) {
     if (!el.fuel) return;
@@ -274,7 +287,8 @@ export function createHud(document) {
 
   // The call strip: one chip per note, the current one lit. Tapping a chip presses that note, which is
   // how a phone plays the same fight the keyboard plays.
-  const CALL_LABELS = { parry: 'PARRY', gobble: 'GOBBLE', burn: 'BURN', hop: 'HOP' };
+  // The call is played on the movement keys: the chip is the keycap.
+  const CALL_LABELS = { up: 'W', left: 'A', down: 'S', right: 'D' };
   function call(notes) {
     if (!el.call || !el.callNotes) return;
     el.callNotes.textContent = '';
@@ -483,6 +497,7 @@ export function createHud(document) {
     kipSay,
     fuel,
     fuelHide,
+    stance,
     call,
     callStep,
     callBeat,

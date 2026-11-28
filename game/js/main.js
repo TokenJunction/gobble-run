@@ -34,6 +34,7 @@ import { createFireFX } from './fireFX.js';
 import { createSceneFlash } from './sceneFlash.js';
 import { createSkyDressing } from './skyDressing.js';
 import { createDodgeCombo, callFor } from './dodgeCombo.js';
+import { createStance } from './stanceSystem.js';
 import { createLighting } from './lightingEngine.js';
 import { createPhysics } from './physicsWorld.js';
 import { createTurkey } from './turkeyRig.js';
@@ -146,6 +147,12 @@ scene.add(bossRig.root);
 const duel = new BossDuel();
 // The fight's rhythm game: a short call of moves to answer inside each telegraph.
 const combo = createDodgeCombo();
+// Stances and ki: the Nioh half of the fight. Low is quick and cheap, high hits hard and costs.
+const stance = createStance();
+const DASH_KI = 12;
+const GOBBLE_KI = 10;
+// The gobble's debt: each one waits longer and pays less, until the bird stops leaning on it.
+const GOBBLE_CD = [5, 10, 30, 45];
 const warnRing = new THREE.Mesh(
   new THREE.RingGeometry(0.82, 1, 40),
   new THREE.MeshBasicMaterial({
@@ -333,6 +340,10 @@ const world = {
   corn: 0,
   parries: 0,
   gobbles: 0,
+  gobbleUses: 0,
+  gobbleCd: 0,
+  gobbleIdle: 0,
+  bushed: [],
   near: 0,
   combo: 0,
   lifeSlots: RUN.lives,
@@ -504,6 +515,11 @@ function resetWorld() {
   world.corn = 0;
   world.parries = 0;
   world.gobbles = 0;
+  world.gobbleUses = 0;
+  world.gobbleCd = 0;
+  world.gobbleIdle = 0;
+  world.bushed = [];
+  stance.reset();
   world.near = 0;
   world.combo = 0;
   world.lifeSlots = RUN.lives;
@@ -657,6 +673,21 @@ function bindUi() {
       callPress(chip.dataset.token);
     });
   }
+  // Touch has no Q and no R, so the two chips do both jobs.
+  if (hud.el.stance) {
+    hud.el.stance.addEventListener('pointerdown', (event) => {
+      event.preventDefault();
+      const next = stance.cycle();
+      hud.callout(`${next.name} STANCE — ${next.note}`, 'gold');
+      audio.turn();
+    });
+  }
+  if (hud.el.kiMeter) {
+    hud.el.kiMeter.addEventListener('pointerdown', (event) => {
+      event.preventDefault();
+      kiPulse();
+    });
+  }
   const prompt = hud.el.actionPrompt;
   if (prompt) {
     prompt.addEventListener('click', () => {
@@ -761,8 +792,13 @@ function slide() {
 
 function dash() {
   if (world.hidden || world.dashCd > 0) return;
+  if (!stance.spend(DASH_KI)) {
+    hud.callout('NO KI', 'red');
+    return;
+  }
   world.dashT = RUN.dashTime;
-  world.dashCd = RUN.dashCooldown * mods.dashCooldown;
+  // Low stance gets the burn back sooner; high stance spends it like it has somewhere to be.
+  world.dashCd = RUN.dashCooldown * mods.dashCooldown * stance.stance.dash;
   makeNoise(SEEK.hearRun);
   audio.dash();
   feel.punch(0.02, 0.06);
@@ -775,21 +811,54 @@ function gobble() {
     popOut();
     return;
   }
+  // The debt: leaning on the gobble for points is a choice with a cost, and the cost climbs.
+  if (world.gobbleCd > 0) {
+    hud.callout(`GOBBLE \u00b7 ${Math.ceil(world.gobbleCd)}s`, 'red');
+    audio.alert(0);
+    return;
+  }
+  if (!stance.spend(GOBBLE_KI)) {
+    hud.callout('NO KI FOR A GOBBLE', 'red');
+    return;
+  }
+  const uses = world.gobbleUses;
+  const points = Math.max(12, Math.round(SCORE.gobble * Math.pow(0.55, uses)));
+  const cheeky = Math.max(15, Math.round(150 * Math.pow(0.5, uses)));
+  world.gobbleCd = GOBBLE_CD[Math.min(GOBBLE_CD.length - 1, uses)];
+  world.gobbleUses = uses + 1;
+  world.gobbleIdle = 0;
   world.gobbles += 1;
-  world.score += SCORE.gobble;
+  world.score += points;
   makeNoise(SEEK.hearGobble);
   world.gobbleFlash = 0.3;
   audio.gobble();
 
-  // Taunting within a breath of a dodge pays more than taunting into the wind.
+  // Taunting within a breath of a dodge pays more than taunting into the wind — and less each time.
   if (world.time - (world.lastDodge ?? -99) < 1.5) {
-    world.score += 150;
-    hud.callout('CHEEKY +150', 'gold');
+    world.score += cheeky;
+    hud.callout(`CHEEKY +${cheeky}`, 'gold');
     feel.punch(0.02, 0.1);
   } else {
-    hud.callout(`WAR GOBBLE +${SCORE.gobble}`, 'gold');
+    hud.callout(`WAR GOBBLE +${points}`, 'gold');
   }
+  if (uses > 0) hud.status(`Gobble debt ${uses + 1} \u2014 next one in ${world.gobbleCd}s.`);
   if (particles) particles.burst(world.fx, world.y + 1.1, world.fz, 14, 3.2, 3.4);
+}
+
+/** The ki pulse: the window a clean exchange leaves open, and what spending it on time pays. */
+function kiPulse() {
+  if (!stance.pulseOpen) {
+    hud.callout('NO PULSE', 'red');
+    return;
+  }
+  stance.pulseKi();
+  const points = Math.round(140 * stance.stance.damage * (1 + mods.scoreScale));
+  world.score += points;
+  hud.callout(`KI PULSE +${points}`, 'cyan');
+  audio.parry(5);
+  feel.punch(0.026, 0.12);
+  buzz(12);
+  if (particles) particles.burst(world.fx, 1.1, world.fz, 18, 3.6, 3.2);
 }
 
 /** Any loud thing Kip does is a fresh point for Silas to walk to, inside its own radius. */
@@ -816,6 +885,14 @@ function tryHide() {
   audio.hide();
   hud.callout('HIDDEN', 'cyan');
   hud.status('Hold still — and do not stay in here long.');
+  // The first bush of an act is worth finding: cover is the one thing the field gives you back.
+  if (!world.bushed.includes(world.act)) {
+    world.bushed.push(world.act);
+    const found = 400;
+    world.score += found;
+    hud.callout(`HEDGEROW FOUND +${found}`, 'cyan');
+    audio.pickup();
+  }
 }
 
 /** Out of cover without the noise: deaths, wins and drafts are not a pop-out. */
@@ -1093,11 +1170,11 @@ function tryParry() {
       bossGobble();
       return;
     }
-    combat.triggerParry(mods.parryWindow);
+    combat.triggerParry(mods.parryWindow * stance.stance.parry);
     return;
   }
   if (!physics) return;
-  if (!combat.triggerParry(mods.parryWindow)) return;
+  if (!combat.triggerParry(mods.parryWindow * stance.stance.parry)) return;
   const blade = aimBlade() || nearbyBlade(2.6);
   if (blade) resolveDeflection(blade);
 }
@@ -1120,6 +1197,7 @@ function onHazard(kind) {
     if (world.dashT > 0 || world.airborne) {
       world.score += 45;
       hud.callout('PERFECT DODGE +45', 'cyan');
+      stance.openPulse();
       feel.punch(0.02, 0.1);
       audio.parry(3);
     }
@@ -1378,11 +1456,10 @@ function callPress(token) {
 
 /** The key or button that counts as each note. */
 const CALL_KEYS = {
-  KeyF: 'parry',
-  KeyG: 'gobble',
-  Space: 'hop',
-  ShiftLeft: 'burn',
-  ShiftRight: 'burn',
+  KeyW: 'up',
+  KeyA: 'left',
+  KeyS: 'down',
+  KeyD: 'right',
 };
 
 /** The duel's own frame: strafe, read the telegraph, answer it, open him up. */
@@ -1479,11 +1556,13 @@ function bossUpdate(dt) {
       hud.callHide();
       // A cleared call opens the parry window on the frame the blade lands, so the heat, the rank and
       // the score pay out exactly as a well-timed parry did before the call existed.
-      if (world.comboDone) combat.triggerParry(mods.parryWindow);
+      if (world.comboDone) combat.triggerParry(mods.parryWindow * stance.stance.parry);
       const result = combat.resolveIncomingHit();
       world.comboDone = false;
       world.parries += 1;
-      world.score += Math.round(result.points * (1 + mods.scoreScale));
+      // High stance pays for its small window; low stance pays less but keeps the ki to keep moving.
+      world.score += Math.round(result.points * (1 + mods.scoreScale) * stance.stance.damage);
+      stance.openPulse();
       world.parriedFlash = 1;
       if (result.dashReset) world.dashCd = 0;
       feel.punch(result.outcome === 'perfect' ? 0.04 : 0.024, result.outcome === 'perfect' ? 0.32 : 0.18);
@@ -1499,6 +1578,7 @@ function bossUpdate(dt) {
       world.comboDone = false;
       hud.callout('SIDE STEP +90', 'gold');
       audio.whoosh();
+      stance.openPulse();
     } else if (event === 'hit') {
       combo.clear();
       hud.callHide();
@@ -1511,6 +1591,7 @@ function bossUpdate(dt) {
       world.comboDone = false;
       hud.banner({ sub: 'Opening', name: 'STAGGERED', line: 'GOBBLE \u2014 G or tap' }, 1.9);
       hud.callout('HE IS OPEN', 'gold');
+      stance.openPulse();
       feel.setSlowmo(0.5, 0.7);
       audio.parry(6);
     }
@@ -1566,6 +1647,7 @@ function bossUpdate(dt) {
   hud.update(world, actAt(world.distance).name);
   hud.aim(pointerScreen.x, pointerScreen.y, false, false);
   hud.combat(combat.rank, combat.heat, combat.overdrive);
+  hud.stance({ name: stance.stance.name, ki: stance.ki, pulse: stance.pulseOpen });
   lighting.follow(scratch.set(world.fx, 0, world.fz), []);
   fieldMaterial.map.offset.set(world.fx / 1.8, world.fz / 4.6);
 }
@@ -1792,6 +1874,17 @@ function updateCamera(dt) {
 
 function playUpdate(dt) {
   world.time += dt;
+
+  stance.step(dt);
+  if (world.gobbleCd > 0) world.gobbleCd = Math.max(0, world.gobbleCd - dt);
+  // Paying the debt off by leaving it alone: fifteen quiet seconds buys one step back down the ladder.
+  if (world.gobbleUses > 0) {
+    world.gobbleIdle += dt;
+    if (world.gobbleIdle > 15) {
+      world.gobbleIdle = 0;
+      world.gobbleUses -= 1;
+    }
+  }
 
   // The fuel track: it starts the moment he breaks 5 m and gets harder the faster he runs. The level is
   // pace, so the arrangement thins out when he coasts and comes back when he opens it up.
@@ -2365,6 +2458,7 @@ function playUpdate(dt) {
     }
     hud.aim(pointerScreen.x, pointerScreen.y, armed, !world.hidden);
     hud.combat(combat.rank, combat.heat, combat.overdrive);
+    hud.stance({ name: stance.stance.name, ki: stance.ki, pulse: stance.pulseOpen });
   }
 
   killCam.push(world.fx, world.y, world.fz, chef.root.position.x, chef.root.position.z, world.gap, world.speed, 0);
@@ -2563,13 +2657,33 @@ window.addEventListener('keydown', (event) => {
 
   if (world.screen !== 'play') return;
 
+  // A live call eats W/A/S/D: while a cleaver is coming, W is a note, not the throttle.
+  if (world.bossActive && callPress(CALL_KEYS[event.code])) {
+    held.delete(event.code);
+    event.preventDefault();
+    return;
+  }
   if (DRIVE_KEYS.has(event.code)) {
     held.add(event.code);
     event.preventDefault();
     return;
   }
-  // A live call eats the four action keys: while a cleaver is coming, F is PARRY, not a parry window.
-  if (world.bossActive && callPress(CALL_KEYS[event.code])) {
+  if (event.code === 'KeyR') {
+    kiPulse();
+    event.preventDefault();
+    return;
+  }
+  if (event.code === 'KeyQ') {
+    const next = stance.cycle();
+    hud.callout(`${next.name} STANCE \u2014 ${next.note}`, 'gold');
+    audio.turn();
+    event.preventDefault();
+    return;
+  }
+  if (event.code === 'Digit1' || event.code === 'Digit2' || event.code === 'Digit3') {
+    const next = stance.set(Number(event.code.slice(5)) - 1);
+    hud.callout(`${next.name} STANCE \u2014 ${next.note}`, 'gold');
+    audio.turn();
     event.preventDefault();
     return;
   }
@@ -2893,6 +3007,7 @@ function showcase() {
   combat.comboTimer = 4;
   hud.update(world, actAt(world.distance).name);
   hud.combat(combat.rank, combat.heat, combat.overdrive);
+  hud.stance({ name: stance.stance.name, ki: stance.ki, pulse: stance.pulseOpen });
   hud.callout('PERFECT DEFLECTION', 'cyan');
   if (particles) particles.burst(-0.6, 1.5, world.fz - 3, 10, 3, 3);
 }

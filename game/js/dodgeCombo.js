@@ -83,7 +83,7 @@ export function createDodgeCombo() {
  * gate asks for two or three notes, the last one can ask for six at a much shorter beat.
  */
 export function callFor(beaten, phase, random = Math.random) {
-  const tokens = ['parry', 'gobble', 'burn', 'hop'];
+  const tokens = ['up', 'left', 'down', 'right'];
   const length = Math.max(2, Math.min(6, 2 + beaten + (phase - 1)));
   const notes = [];
   for (let index = 0; index < length; index += 1) {
