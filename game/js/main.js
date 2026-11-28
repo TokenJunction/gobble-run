@@ -35,6 +35,7 @@ import { createSceneFlash } from './sceneFlash.js';
 import { createSkyDressing } from './skyDressing.js';
 import { createDodgeCombo, callFor } from './dodgeCombo.js';
 import { createStance } from './stanceSystem.js';
+import { createInkPass } from './inkPass.js';
 import { createLighting } from './lightingEngine.js';
 import { createPhysics } from './physicsWorld.js';
 import { createTurkey } from './turkeyRig.js';
@@ -77,6 +78,8 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.28;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
+// The frame is drawn onto paper: every render goes through the ink pass.
+const ink = createInkPass(renderer);
 
 const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2(ACTS[0].fog, ACTS[0].fogDensity);
@@ -2562,7 +2565,7 @@ function frame(now) {
   if (world.screen !== 'paused') updateCamera(world.screen === 'title' ? 0.016 : raw);
   // The sky is a dome around the camera, not around the origin: it has to move with the run.
   sky.mesh.position.copy(camera.position);
-  renderer.render(scene, camera);
+  ink.render(scene, camera);
   requestAnimationFrame(frame);
 }
 
@@ -2665,6 +2668,11 @@ window.addEventListener('keydown', (event) => {
   }
   if (DRIVE_KEYS.has(event.code)) {
     held.add(event.code);
+    event.preventDefault();
+    return;
+  }
+  if (event.code === 'KeyI') {
+    hud.callout(ink.toggle() ? 'NOTEBOOK' : 'CAMERA', 'gold');
     event.preventDefault();
     return;
   }
@@ -3097,7 +3105,7 @@ function stageShot(name) {
     );
   }
 
-  renderer.render(scene, camera);
+  ink.render(scene, camera);
   window.__shotReady = true;
   running = false;
 }

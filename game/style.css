@@ -2021,3 +2021,382 @@ body.touch #hud-parry { display: none; }
   background: #7fd0e8;
   transition: width 0.08s linear;
 }
+
+/* ------------------------------------------------------------------ the notebook skin
+   Paper and pencil over the dark kitchen: panels become taped-in paper, type becomes handwriting,
+   and the frames get the slightly uneven edge of something drawn rather than printed. */
+
+:root {
+  --ink: #2b2218;
+  --ink-soft: #4a3c2c;
+  --paper: #f4edd8;
+  --paper-deep: #e6dcc0;
+  --paper-edge: #c9bc98;
+  --hand: 'Segoe Print', 'Bradley Hand', 'Chalkboard SE', 'Comic Sans MS', 'Trebuchet MS', cursive;
+}
+
+#hud,
+#title,
+#paused,
+#over,
+#reward,
+#draft,
+#boss-banner,
+#call,
+#fuel,
+#hint,
+#action-prompt,
+#boss,
+#status,
+#suspicion,
+#heat,
+.callout {
+  font-family: var(--hand);
+}
+
+/* Chips and meters: paper labels taped onto the drawing. */
+.hud-foot .dash,
+.hud-foot .parry,
+.hud-foot .stance,
+.hud-foot .combo,
+.hud-foot .rank,
+.fuel,
+.call-note,
+.heat-label,
+.heat-text,
+.suspicion-label,
+.suspicion-text {
+  color: var(--ink);
+  background: var(--paper);
+  border: 1.5px solid var(--ink);
+  border-radius: 3px 7px 4px 8px;
+  box-shadow: 1px 2px 0 rgba(43, 34, 24, 0.25);
+}
+
+.call-note {
+  font-weight: 700;
+  min-width: 1.9rem;
+  padding: 0.34rem 0.55rem 0.3rem;
+}
+
+.call-note.now {
+  background: #ffd76e;
+  color: var(--ink);
+  border-color: var(--ink);
+}
+
+.call-note.done {
+  background: #bfe0b0;
+  color: var(--ink);
+  border-color: var(--ink);
+}
+
+.fuel-beats i {
+  background: rgba(43, 34, 24, 0.25);
+}
+
+.fuel-beats i.on {
+  background: var(--ink);
+  box-shadow: none;
+}
+
+.fuel-bpm {
+  color: var(--ink);
+}
+
+.stance[data-stance='low'],
+.stance[data-stance='high'] {
+  color: var(--ink);
+  border-color: var(--ink);
+}
+
+.ki-meter {
+  background: rgba(43, 34, 24, 0.2);
+  border: 1.5px solid var(--ink);
+  border-radius: 3px 6px 4px 5px;
+}
+
+.ki-meter i {
+  background: #7aa8c8;
+}
+
+/* The gate bar: ruled paper. */
+#boss {
+  background: rgba(244, 237, 216, 0.92);
+  border: 2px solid var(--ink);
+  border-radius: 4px 8px 5px 9px;
+  padding: 0.6rem 0.9rem 0.7rem;
+  box-shadow: 2px 3px 0 rgba(43, 34, 24, 0.22);
+}
+
+#boss-kicker,
+#boss-name,
+#boss-answer {
+  color: var(--ink);
+}
+
+#boss-name {
+  letter-spacing: 0.02em;
+}
+
+.boss-track {
+  background: rgba(43, 34, 24, 0.16);
+  border-radius: 2px;
+}
+
+#boss-fill {
+  background: #b8452f;
+}
+
+/* Panels: a page pinned to the screen. */
+#title .panel,
+#paused .panel,
+#reward .panel,
+#draft .panel,
+#over .panel,
+#title .card,
+#paused .card,
+#reward .card,
+#draft .card,
+#over .card {
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  border-radius: 5px 11px 6px 12px;
+  box-shadow: 3px 5px 0 rgba(43, 34, 24, 0.28);
+  color: var(--ink);
+}
+
+#title h1,
+#paused h1,
+#reward h1,
+#draft h1,
+#over h1 {
+  color: var(--ink);
+  letter-spacing: 0.01em;
+}
+
+#title p,
+#paused p,
+#reward p,
+#draft p,
+#over p,
+#title dt,
+#over dt,
+#over dd,
+#over .meta,
+#title .telemetry {
+  color: var(--ink-soft);
+}
+
+#over dd,
+#over-best,
+#over-near {
+  color: var(--ink);
+}
+
+/* Buttons: a box drawn round a word. */
+.action,
+#over-again,
+#over-home,
+.reward-go {
+  font-family: var(--hand);
+  background: var(--paper-deep);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 4px 9px 5px 10px;
+  box-shadow: 2px 2px 0 rgba(43, 34, 24, 0.25);
+}
+
+.action.primary {
+  background: #ffd76e;
+  color: var(--ink);
+}
+
+kbd {
+  font-family: var(--hand);
+  background: var(--paper-deep);
+  color: var(--ink);
+  border: 1px solid var(--ink);
+  border-radius: 3px 5px 3px 6px;
+  padding: 0 0.3em;
+}
+
+/* Hints and prompts read as margin notes. */
+#hint,
+#action-prompt {
+  background: rgba(244, 237, 216, 0.94);
+  color: var(--ink);
+  border: 1.5px solid var(--ink);
+  border-radius: 3px 8px 4px 7px;
+}
+
+.callout {
+  color: var(--ink);
+  text-shadow: 0 1px 0 rgba(244, 237, 216, 0.75);
+}
+
+#status {
+  color: #f4edd8;
+}
+
+.heat {
+  background: transparent;
+}
+
+/* ---- final chip and type pass: this layer is the skin, so it wins outright ---- */
+#hud,
+#hud *,
+#boss,
+#boss *,
+#boss-banner *,
+#title *,
+#paused *,
+#reward *,
+#draft *,
+#over *,
+#fuel *,
+.callout,
+#hint,
+#action-prompt {
+  font-family: var(--hand) !important;
+}
+
+.hud-foot .dash,
+.hud-foot .parry,
+.hud-foot .combo,
+.hud-foot .rank,
+.hud-foot .stance,
+.fuel,
+.call-note,
+#hint,
+#action-prompt,
+#boss,
+.action,
+kbd {
+  color: var(--ink) !important;
+  background: var(--paper) !important;
+  border: 1.5px solid var(--ink) !important;
+  border-radius: 3px 7px 4px 8px !important;
+  box-shadow: 1px 2px 0 rgba(43, 34, 24, 0.25) !important;
+}
+
+.fuel {
+  padding: 0.18rem 0.5rem !important;
+}
+
+.heat-label,
+.heat-text,
+.suspicion-label,
+.suspicion-text {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  color: #f4edd8 !important;
+}
+
+.call-note.now {
+  background: #ffd76e !important;
+}
+
+.call-note.done {
+  background: #bfe0b0 !important;
+}
+
+.action.primary,
+#over-again,
+#reward-go {
+  background: #ffd76e !important;
+  color: var(--ink) !important;
+}
+
+kbd {
+  background: var(--paper-deep) !important;
+  padding: 0 0.3em !important;
+}
+
+/* The gate card is a page pinned across the lane: keep it from swallowing the top of the screen and
+   from colliding with the call strip that has to sit under it. */
+#boss {
+  max-width: 46rem;
+  margin: 0 auto;
+  padding: 0.45rem 0.8rem 0.5rem !important;
+}
+
+#boss-kicker {
+  font-size: 0.58rem;
+  letter-spacing: 0.16em;
+}
+
+#boss-name {
+  font-size: 1.15rem;
+  line-height: 1.15;
+}
+
+#boss-answer {
+  font-size: 0.68rem;
+  margin-top: 0.2rem;
+}
+
+.call {
+  top: 12.6rem;
+}
+
+.hud-foot .dash,
+.hud-foot .parry {
+  white-space: nowrap;
+}
+
+@media (max-height: 640px) {
+  .call {
+    top: 10.8rem;
+  }
+}
+
+/* The screens are pages too: every card in the game is paper with ink on it. */
+#title .poster,
+#draft .draft-card,
+#reward .draft-card,
+#paused .draft-card,
+#over .report {
+  background: var(--paper) !important;
+  border: 2px solid var(--ink) !important;
+  border-radius: 5px 11px 6px 12px !important;
+  box-shadow: 3px 5px 0 rgba(43, 34, 24, 0.3) !important;
+  color: var(--ink) !important;
+  backdrop-filter: none !important;
+}
+
+#title .poster *,
+#draft .draft-card *,
+#reward .draft-card *,
+#paused .draft-card *,
+#over .report * {
+  color: var(--ink) !important;
+}
+
+#title .poster .kicker,
+#title .poster .body,
+#title .poster .stealth-note,
+#title .poster .meta,
+#title .poster .loadout-label,
+#draft .draft-card .kicker,
+#reward .draft-card .kicker,
+#paused .draft-card .kicker,
+#over .report .kicker,
+#over .report .meta {
+  color: var(--ink-soft) !important;
+}
+
+#title {
+  align-items: flex-start;
+  padding-top: 3vh;
+}
+
+/* The pickable pantry cards keep their own paper, a shade deeper than the page. */
+#draft .cards .card,
+#draft .cards > * {
+  background: var(--paper-deep) !important;
+  border: 2px solid var(--ink) !important;
+  border-radius: 4px 9px 5px 10px !important;
+  color: var(--ink) !important;
+}
