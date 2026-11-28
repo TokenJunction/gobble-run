@@ -550,6 +550,8 @@ function resetWorld() {
   world.bossIndex = 0;
   world.nextBoss = 0;
   world.bossWinT = 0;
+  world.countdown = 0;
+  world.doorT = 1;
   world.bossesBeaten = 0;
   world.silasTier = 0;
   world.armourCharges = 0;
@@ -592,10 +594,11 @@ function resetWorld() {
   applyAct(0);
 }
 
-function startRun() {
+function startRun(options = {}) {
   resetWorld();
   world.screen = 'play';
   hud.show('play');
+  if (barn) barn.reset();
   countertop.group.visible = false;
   chef.root.visible = true;
   audio.unlock();
@@ -604,23 +607,127 @@ function startRun() {
   swoopT = 0;
   swoopFrom.copy(camera.position);
   swoopLook.set(1.7, 1.0, -5.6);
-  const usingTouch = document.body.classList.contains('touch');
-  hud.hint(
-    usingTouch
-      ? 'Left stick drives and steers · buttons parry, hide, dash, slide, jump'
-      : 'W/S throttle · A/D turn · Space flutter · C slide · Shift dash · Ctrl quiet · E bushes',
-    7000,
-  );
+  if (!options.countdown) hud.hint(hintForScheme(world.controlScheme), 7000);
   photoTag.style.opacity = '0';
-  // The fire is not a cutscene: it is already burning behind him, and it is the reason he is running.
+  // Ten seconds of head start, then the barn goes up behind him and Silas starts the chase. The doors
+  // are already swinging open when the clock starts, so the field is in sight before the fire is.
+  if (options.countdown) {
+    world.countdown = HEAD_START;
+    world.doorT = 0;
+    countdownPaint(HEAD_START);
+    document.getElementById('countdown')?.classList.add('on');
+    hud.callout('TEN SECONDS', 'gold');
+    hud.status('Run. He is still looking for the matches.');
+  } else {
+    world.countdown = 0;
+    world.doorT = 1;
+    document.getElementById('countdown')?.classList.remove('on');
+    igniteBarn(false);
+  }
+}
+
+const HEAD_START = 10;
+const SCHEME_STORE = 'fowl-controls-scheme';
+
+/** A pad that is already plugged in names itself; a phone gets touch and nothing else. */
+function padScheme() {
+  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+  for (const pad of pads) {
+    if (!pad) continue;
+    const id = (pad.id || '').toLowerCase();
+    if (/dualsense|dualshock|playstation|054c|wireless controller/.test(id)) return 'ps5';
+    return 'xbox';
+  }
+  return null;
+}
+
+function readScheme() {
+  if (document.body.classList.contains('touch')) return 'touch';
+  try {
+    const stored = localStorage.getItem(SCHEME_STORE);
+    if (stored === 'ps5' || stored === 'xbox' || stored === 'pc') return stored;
+  } catch {
+    // Private mode: the detected pad still holds for this launch.
+  }
+  return padScheme() ?? 'pc';
+}
+
+function storeScheme(scheme) {
+  try {
+    localStorage.setItem(SCHEME_STORE, scheme);
+  } catch {
+    // Private mode: the choice still holds for this launch.
+  }
+}
+
+function hintForScheme(scheme) {
+  if (scheme === 'touch') return 'Left stick drives and steers · buttons parry, hide, dash, slide, jump';
+  if (scheme === 'ps5') return '✕ flutter · □ parry · △ gobble · ○ panic burn · L2 quiet · R2 slide';
+  if (scheme === 'xbox') return 'A flutter · X parry · Y gobble · B panic burn · LT quiet · RT slide';
+  return 'W/S throttle · A/D turn · Space flutter · C slide · Shift dash · Ctrl quiet · E bushes';
+}
+
+function paintSetup() {
+  const scheme = world.controlScheme ?? 'pc';
+  const mode = countertop.mode;
+  document.querySelectorAll('#setup [data-scheme]').forEach((button) => {
+    button.classList.toggle('on', button.dataset.scheme === scheme);
+  });
+  document.querySelectorAll('#setup [data-mode]').forEach((button) => {
+    button.classList.toggle('on', button.dataset.mode === mode);
+  });
+}
+
+/** The entry screen hands over to this: pick controls, pick a mode, then start. */
+function openSetup() {
+  if (world.screen !== 'title' && world.screen !== 'setup') return;
+  world.screen = 'setup';
+  world.controlScheme = readScheme();
+  hud.show('setup');
+  const touch = document.body.classList.contains('touch');
+  const controls = document.getElementById('setup-controls');
+  const touchNote = document.getElementById('setup-touch');
+  if (controls) controls.hidden = touch;
+  if (touchNote) touchNote.hidden = !touch;
+  const detected = padScheme();
+  if (detected) {
+    const note = document.querySelector(`[data-pad-note="${detected}"]`);
+    if (note) note.textContent = detected === 'ps5' ? 'DualSense · detected' : 'Xbox pad · detected';
+  }
+  paintSetup();
+  document.getElementById('setup-start')?.focus({ preventScroll: true });
+}
+
+function beginRun() {
+  if (world.screen !== 'setup') return;
+  audio.unlock();
+  startRun({ countdown: true });
+}
+
+function countdownPaint(left) {
+  const box = document.getElementById('countdown');
+  const num = document.getElementById('countdown-num');
+  const line = document.getElementById('countdown-line');
+  if (!box || !num || !line) return;
+  const seconds = Math.max(0, Math.ceil(left));
+  num.textContent = String(seconds);
+  line.textContent = seconds > 3 ? 'SILAS IS FINDING THE MATCHES' : seconds > 0 ? 'RUN.' : 'HE HAS THE MATCH';
+}
+
+/** The fire is not a cutscene: it is behind him the moment the head start ends. */
+function igniteBarn(announce = true) {
   if (fire) {
     fire.clear();
     fire.ignite(0, 0.35, 1.2, { strength: 1.1, life: FIRE.barn.grace + 6, radius: 1.0 });
     fire.ignite(-3.4, 0.3, -1.2, { strength: 0.9, life: FIRE.barn.grace + 4, radius: 0.9 });
     fire.ignite(3.8, 0.3, -2.4, { strength: 0.9, life: FIRE.barn.grace + 3, radius: 0.9 });
   }
-  hud.callout('THE POT WENT OVER', 'red');
+  document.getElementById('countdown')?.classList.remove('on');
+  if (!announce) return;
+  hud.hint(hintForScheme(world.controlScheme), 7000);
+  hud.callout('THE BARN IS ON FIRE', 'red');
   hud.status('The barn is on fire. Out the door, now.');
+  audio.alert(2);
   silasMutter('fire');
 }
 
@@ -663,6 +770,9 @@ function showTitle() {
   hud.fuelHide();
   audio.suspend();
   feel.setSlowmo(1);
+  world.countdown = 0;
+  world.doorT = 1;
+  document.getElementById('countdown')?.classList.remove('on');
   hud.titleStats(world.best, `${countertop.settings.label} · ${MODES[countertop.mode].name}`);
 }
 
@@ -755,8 +865,31 @@ function bindUi() {
   const titleGo = document.querySelector('#title .go');
   if (titleGo) {
     titleGo.addEventListener('click', () => {
-      if (world.screen === 'title') startRun();
+      if (world.screen === 'title') openSetup();
     });
+  }
+
+  // The setup screen: pick controls, pick a mode, start.
+  const setup = document.getElementById('setup');
+  if (setup) {
+    setup.querySelectorAll('[data-scheme]').forEach((button) => {
+      button.addEventListener('click', () => {
+        world.controlScheme = button.dataset.scheme;
+        storeScheme(world.controlScheme);
+        paintSetup();
+      });
+    });
+    setup.querySelectorAll('[data-mode]').forEach((button) => {
+      button.addEventListener('click', () => {
+        if (countertop.mode !== button.dataset.mode) {
+          countertop.toggleMode();
+          applyAct(world.act);
+        }
+        paintSetup();
+      });
+    });
+    const start = document.getElementById('setup-start');
+    if (start) start.addEventListener('click', beginRun);
   }
   const titleScreen = document.getElementById('title');
   if (titleScreen) {
@@ -764,7 +897,7 @@ function bindUi() {
       if (world.screen !== 'title') return;
       // The poster has its own controls; the open countertop to its right is a start button.
       if (event.target.closest('.poster, .counter-legend')) return;
-      startRun();
+      openSetup();
     });
   }
 }
@@ -1725,7 +1858,7 @@ function applyReward() {
 /* ------------------------------------------------------------------ frame */
 
 function updateCamera(dt) {
-  if (world.screen === 'title') {
+  if (world.screen === 'title' || world.screen === 'setup') {
     camera.position.lerp(scratch.set(1.7, 2.6, 4.2), Math.min(1, dt * 3));
     camera.lookAt(1.7, 1.0, -5.6);
     return;
@@ -1880,6 +2013,20 @@ function updateCamera(dt) {
 function playUpdate(dt) {
   world.time += dt;
 
+  // ---- the head start ---------------------------------------------------------------------------
+  // Ten seconds on the clock, the doors swinging open, and no fire behind him until it runs out.
+  if (world.countdown > 0) {
+    world.doorT = Math.min(1, (world.doorT ?? 0) + dt * 0.85);
+    const before = Math.ceil(world.countdown);
+    world.countdown = Math.max(0, world.countdown - dt);
+    const after = Math.ceil(world.countdown);
+    if (after !== before) countdownPaint(after);
+    if (world.countdown === 0) {
+      igniteBarn(true);
+      hud.callout('RUN!', 'gold');
+    }
+  }
+
   stance.step(dt);
   if (world.gobbleCd > 0) world.gobbleCd = Math.max(0, world.gobbleCd - dt);
   // Paying the debt off by leaving it alone: fifteen quiet seconds buys one step back down the ladder.
@@ -2014,9 +2161,12 @@ function playUpdate(dt) {
   // Distance is measured toward the gate only: turning and reversing earn nothing.
   world.distance = Math.max(world.distance, -world.fz);
   cornField?.update(performance.now() / 1000, world.distance);
-  barn?.update(world.distance);
+  barn?.update(world.distance, dt, world.doorT ?? 1);
+  // The barn and its yard are a head start, not a score: metres only pay once he is in the corn.
   const gained = Math.max(0, -headZ * world.speed) * dt;
-  world.score += gained * SCORE.perMetre * (1 + mods.scoreScale) * (combat.overdrive ? 2 : 1);
+  if (world.distance >= CORN.fieldStart) {
+    world.score += gained * SCORE.perMetre * (1 + mods.scoreScale) * (combat.overdrive ? 2 : 1);
+  }
 
   // The hedge at either edge is solid: it costs a life and throws Kip back into the field.
   if (world.fx < -FIELD.halfWidth) {
@@ -2353,7 +2503,7 @@ function playUpdate(dt) {
 
   // Inside the barn Silas can crowd him but not catch him: the run starts properly at the door.
   const barnSafe = world.distance < CORN.fieldStart;
-  if (tier.catch && !barnSafe && !world.hidden && world.invuln <= 0 && world.silasStun <= 0 && toKip < SEEK.catchRadius) {
+  if (tier.catch && !barnSafe && world.countdown <= 0 && !world.hidden && world.invuln <= 0 && world.silasStun <= 0 && toKip < SEEK.catchRadius) {
     hud.callout("HE'S ON YOU", 'red');
     silasMutter('catch');
     audio.alert(2);
@@ -2362,6 +2512,7 @@ function playUpdate(dt) {
 
   const armed =
     mode === 'chase' &&
+    world.countdown <= 0 &&
     !sweeping &&
     !world.hidden &&
     world.silasStun <= 0 &&
@@ -2547,7 +2698,7 @@ function frame(now) {
   } else if (world.screen === 'dying') {
     feel.update(raw);
     dyingUpdate(raw);
-  } else if (world.screen === 'title') {
+  } else if (world.screen === 'title' || world.screen === 'setup') {
     clock += raw;
     kip.root.position.set(1.7, 0, -5.2);
     // The title card is a portrait: he faces the lens, then turns away when the run starts.
@@ -2564,7 +2715,7 @@ function frame(now) {
     feel.update(raw);
   }
 
-  if (world.screen !== 'paused') updateCamera(world.screen === 'title' ? 0.016 : raw);
+  if (world.screen !== 'paused') updateCamera(world.screen === 'title' || world.screen === 'setup' ? 0.016 : raw);
   // The sky is a dome around the camera, not around the origin: it has to move with the run.
   sky.mesh.position.copy(camera.position);
   ink.render(scene, camera);
@@ -2626,10 +2777,24 @@ window.addEventListener('keydown', (event) => {
     return;
   }
 
+  if (world.screen === 'setup') {
+    if (event.code === 'Space' || event.code === 'Enter' || event.code === 'KeyN') {
+      event.preventDefault();
+      beginRun();
+      return;
+    }
+    if (event.code === 'Escape' || event.code === 'KeyB') {
+      event.preventDefault();
+      showTitle();
+      return;
+    }
+    return;
+  }
+
   if (world.screen === 'title') {
     if (event.code === 'Space' || event.code === 'Enter') {
       event.preventDefault();
-      startRun();
+      openSetup();
     }
     if (event.code === 'KeyB') {
       countertop.cycleTemp();
@@ -2915,7 +3080,7 @@ async function boot() {
 
   sabotage = createSabotage(scene, atlas, physics);
   cornField = createCornField(scene);
-  barn = createBarn(scene);
+  barn = createBarn(scene, atlas);
   // Cover is for hiding, not for planting: nothing spawns inside a bush.
   sabotage.setClear((x, z) => !roamField.bushAt(x, z));
   countertop = createCountertop(scene, atlas);

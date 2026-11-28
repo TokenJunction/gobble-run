@@ -155,6 +155,50 @@
   </div>
 </div>
 
+
+<div id="setup" class="screen" hidden>
+  <div class="setup-card">
+    <p class="kicker">Kitchen Zero · before you run</p>
+    <h2>How are you playing?</h2>
+    <div class="setup-grid" id="setup-controls">
+      <button class="setup-pick" type="button" data-scheme="ps5">
+        <span class="pick-name">PlayStation 5</span>
+        <span class="pick-pad" data-pad-note="ps5">DualSense</span>
+        <span class="pick-map">&#10005; flutter &middot; &#9711; panic burn &middot; &#9633; parry &middot; &#9651; gobble &middot; L2 quiet &middot; R2 slide &middot; Options pause</span>
+      </button>
+      <button class="setup-pick" type="button" data-scheme="xbox">
+        <span class="pick-name">Xbox</span>
+        <span class="pick-pad" data-pad-note="xbox">Xbox pad</span>
+        <span class="pick-map">A flutter &middot; B panic burn &middot; X parry &middot; Y gobble &middot; LT quiet &middot; RT slide &middot; Menu pause</span>
+      </button>
+      <button class="setup-pick" type="button" data-scheme="pc">
+        <span class="pick-name">Keyboard + mouse</span>
+        <span class="pick-pad">WASD, click to parry</span>
+        <span class="pick-map">W/S throttle &middot; A/D turn &middot; Space flutter &middot; F parry &middot; G gobble &middot; Shift burn &middot; C slide &middot; E bush &middot; P pause</span>
+      </button>
+    </div>
+    <p class="setup-touch" id="setup-touch" hidden>Touch controls &middot; detected on this device. Swipe to steer, tap a blade to parry, tap the prompt to duck. No other controls are shown.</p>
+    <h3>Pick your mode</h3>
+    <div class="setup-grid setup-modes" id="setup-modes">
+      <button class="setup-pick" type="button" data-mode="hearth">
+        <span class="pick-name">Hearth Realism</span>
+        <span class="pick-map">Warm lamplight, real smoke, the barn at dusk.</span>
+      </button>
+      <button class="setup-pick" type="button" data-mode="cyber">
+        <span class="pick-name">ValOS Cyber-Noir</span>
+        <span class="pick-map">Cold neon, cyan fog, a kitchen that has been redesigned.</span>
+      </button>
+    </div>
+    <button id="setup-start" class="action setup-go" type="button">Start the run</button>
+    <p class="tiny" id="setup-note">Space or A starts &middot; Esc or B goes back</p>
+  </div>
+</div>
+
+<div id="countdown" aria-live="assertive">
+  <b id="countdown-num">10</b>
+  <span id="countdown-line">SILAS IS FINDING THE MATCHES</span>
+</div>
+
 <div id="draft" class="screen" hidden>
   <div class="draft-card">
     <p class="kicker">Pantry Protocol · pick one</p>

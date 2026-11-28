@@ -2421,3 +2421,220 @@ kbd {
     font-size: 0.62rem;
   }
 }
+
+/* ---- before the run: controls, mode, start ----------------------------------------------- */
+
+#setup {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 1.2rem;
+  background: radial-gradient(120% 90% at 50% 40%, rgba(24, 16, 10, 0.55), rgba(12, 8, 6, 0.88));
+  z-index: 40;
+  overflow-y: auto;
+}
+
+#setup[hidden] {
+  display: none;
+}
+
+.setup-card {
+  width: min(58rem, 100%);
+  padding: 1.4rem 1.6rem 1.5rem;
+  border-radius: 0.5rem;
+  background: #f4edd8;
+  color: #2b2218;
+  box-shadow: 0 1.4rem 3rem rgba(0, 0, 0, 0.45), inset 0 0 0 2px #2b2218;
+  font-family: inherit;
+}
+
+.setup-card .kicker {
+  margin: 0 0 0.2rem;
+  font-size: 0.7rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  opacity: 0.65;
+}
+
+.setup-card h2 {
+  margin: 0 0 0.9rem;
+  font-size: clamp(1.4rem, 2.6vw, 2.1rem);
+  line-height: 1.05;
+}
+
+.setup-card h3 {
+  margin: 1.1rem 0 0.55rem;
+  font-size: 0.78rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  opacity: 0.7;
+}
+
+.setup-grid {
+  display: grid;
+  gap: 0.55rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.setup-modes {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.setup-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.65rem 0.7rem;
+  text-align: left;
+  border-radius: 0.35rem;
+  border: 2px solid rgba(43, 34, 24, 0.35);
+  background: rgba(255, 255, 255, 0.42);
+  color: inherit;
+  cursor: pointer;
+  transition: border-color 120ms ease, background 120ms ease, transform 120ms ease;
+}
+
+.setup-pick:hover {
+  border-color: rgba(43, 34, 24, 0.7);
+  transform: translateY(-1px);
+}
+
+.setup-pick.on {
+  border-color: #b3342a;
+  background: rgba(179, 52, 42, 0.12);
+}
+
+.setup-pick .pick-name {
+  font-size: 0.95rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.setup-pick .pick-pad {
+  font-size: 0.66rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  opacity: 0.6;
+}
+
+.setup-pick .pick-map {
+  font-size: 0.72rem;
+  line-height: 1.35;
+  opacity: 0.8;
+}
+
+.setup-touch {
+  margin: 0.2rem 0 0;
+  padding: 0.7rem 0.8rem;
+  border-radius: 0.35rem;
+  background: rgba(179, 52, 42, 0.1);
+  border: 2px solid rgba(179, 52, 42, 0.45);
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
+.setup-go {
+  margin-top: 1.1rem;
+  width: 100%;
+  padding: 0.8rem 1rem;
+  font-size: 1rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+#setup-note {
+  margin: 0.55rem 0 0;
+  text-align: center;
+  font-size: 0.7rem;
+  opacity: 0.6;
+}
+
+@media (max-width: 720px) {
+  .setup-grid,
+  .setup-modes {
+    grid-template-columns: 1fr;
+  }
+
+  .setup-card {
+    padding: 1rem 1rem 1.1rem;
+  }
+}
+
+/* ---- the head start ---------------------------------------------------------------------- */
+
+#countdown {
+  position: fixed;
+  top: 22%;
+  left: 50%;
+  transform: translateX(-50%);
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.1rem;
+  pointer-events: none;
+  z-index: 30;
+  text-align: center;
+  color: #f4edd8;
+  text-shadow: 0 0.12rem 0.6rem rgba(0, 0, 0, 0.8);
+}
+
+#countdown.on {
+  display: flex;
+}
+
+#countdown b {
+  font-size: clamp(3.4rem, 9vw, 6rem);
+  line-height: 0.9;
+  letter-spacing: -0.03em;
+}
+
+#countdown span {
+  font-size: 0.78rem;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  opacity: 0.85;
+}
+
+/* The gap gauge grew paper labels, which pushed its zones into its own text. Keep the row honest. */
+#heat {
+  width: min(56rem, 82vw);
+  gap: 0.5rem;
+}
+
+#heat .heat-label,
+#heat .heat-text {
+  flex: 0 0 auto;
+  padding: 0.06rem 0.38rem;
+  font-size: 0.55rem;
+  letter-spacing: 0.16em;
+}
+
+#heat .thermo {
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+  min-width: 0;
+}
+
+#heat .thermo-zones {
+  margin: 0;
+  font-size: 0.46rem;
+  letter-spacing: 0.14em;
+  white-space: nowrap;
+}
+
+/* The countdown clears the gauges instead of sitting on them. */
+#countdown {
+  top: auto;
+  bottom: 12%;
+}
+
+#setup-note {
+  color: rgba(43, 34, 24, 0.75);
+  opacity: 1;
+}
+
+#heat {
+  align-items: flex-end;
+}

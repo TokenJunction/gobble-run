@@ -35,6 +35,7 @@ export function createHud(document) {
     titleBest: document.getElementById('title-best'),
     titleMode: document.getElementById('title-mode'),
     draft: document.getElementById('draft'),
+    setup: document.getElementById('setup'),
     reward: document.getElementById('reward'),
     boss: document.getElementById('boss'),
     bossKicker: document.getElementById('boss-kicker'),
@@ -205,6 +206,7 @@ export function createHud(document) {
     if (screen !== 'play' && el.actionPrompt) el.actionPrompt.hidden = true;
     el.title.hidden = screen !== 'title';
     el.draft.hidden = screen !== 'draft';
+    if (el.setup) el.setup.hidden = screen !== 'setup';
     el.over.hidden = screen !== 'over';
     el.paused.hidden = screen !== 'paused';
     if (el.reward) el.reward.hidden = screen !== 'reward';
