@@ -61,7 +61,7 @@ function cloud(scene, capacity, size, tile, opacity) {
 
 export function createFireFX(scene) {
   const tile = softSprite();
-  const flames = cloud(scene, FLAMES, 0.85, tile, 0.9);
+  const flames = cloud(scene, FLAMES, 0.66, tile, 0.9);
   const embers = cloud(scene, EMBERS, 0.2, tile, 0.85);
 
   const light = new THREE.PointLight(0xff8f3c, 0, 34, 2);

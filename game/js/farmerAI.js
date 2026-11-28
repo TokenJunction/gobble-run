@@ -16,12 +16,15 @@ export function createChef(atlas) {
     roughness: 0.78,
     metalness: 0.03,
   });
-  const apron = new THREE.MeshStandardMaterial({
-    map: atlas.tile(TILES.straw, 1, 1),
-    color: 0xf0e6d2,
-    roughness: 0.9,
-  });
+
   const skin = solid(0xd9a074, { roughness: 0.85 });
+  // Chef whites: a clean cream apron over the jacket, a collar and cuffs, and dark checked trousers.
+  const cream = solid(0xf4ead6, { roughness: 0.9 });
+  const linen = solid(0xefe3ca, { roughness: 0.94 });
+  const trouser = solid(0x262631, { roughness: 0.95 });
+  const trouserStripe = solid(0x3b3b4a, { roughness: 0.95 });
+  const eyeWhite = solid(0xfdf8ea, { roughness: 0.28 });
+  const pupilMat = solid(0x140f0b, { roughness: 0.45 });
   const iron = new THREE.MeshStandardMaterial({
     map: atlas.tile(TILES.steel, 1, 1),
     color: 0xc6ccd6,
@@ -34,29 +37,106 @@ export function createChef(atlas) {
   torso.castShadow = true;
   body.add(torso);
 
-  const shoulders = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.34, 0.44), jacket);
-  shoulders.position.y = 1.74;
+  // Shoulders are an ellipse, not a box: the box corners were the loudest thing wrong with his front.
+  const shoulders = new THREE.Mesh(new THREE.SphereGeometry(0.5, 16, 12), jacket);
+  shoulders.position.y = 1.76;
+  shoulders.scale.set(1, 0.42, 0.46);
   shoulders.castShadow = true;
   body.add(shoulders);
 
-  const belly = new THREE.Mesh(new THREE.SphereGeometry(0.42, 14, 12), apron);
-  belly.position.set(0, 1.16, 0.16);
-  belly.scale.set(0.95, 1.0, 0.7);
-  belly.castShadow = true;
-  body.add(belly);
+  // A collar instead of a bare neck: two folded cream wings under the chin.
+  for (const side of [-1, 1]) {
+    const collar = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.09, 0.2), cream);
+    collar.position.set(side * 0.13, 1.86, 0.16);
+    collar.rotation.z = side * -0.42;
+    collar.rotation.x = -0.22;
+    body.add(collar);
+  }
+
+  // The apron, cut as one piece instead of stacked as boxes: a bib that narrows at the waist and a skirt
+  // that flares over the trousers. The old one was a straw-textured sphere stuck to his stomach, which is
+  // what made the front of him read as a bale of hay; two overlapping boxes only traded that for a slab.
+  const apronShape = new THREE.Shape();
+  apronShape.moveTo(-0.13, 0.46);
+  apronShape.lineTo(0.13, 0.46);
+  apronShape.lineTo(0.145, 0.24);
+  apronShape.lineTo(0.24, 0.2);
+  apronShape.lineTo(0.26, -0.3);
+  apronShape.lineTo(-0.26, -0.3);
+  apronShape.lineTo(-0.24, 0.2);
+  apronShape.lineTo(-0.145, 0.24);
+  apronShape.closePath();
+  const apronMesh = new THREE.Mesh(
+    new THREE.ExtrudeGeometry(apronShape, { depth: 0.045, bevelEnabled: false, curveSegments: 2 }),
+    linen,
+  );
+  apronMesh.position.set(0, 1.15, 0.41);
+  apronMesh.castShadow = true;
+  body.add(apronMesh);
+
+  const apronPocket = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.13, 0.02), cream);
+  apronPocket.position.set(0.07, 1.08, 0.465);
+  body.add(apronPocket);
+
+  const waistTie = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.07, 0.06), cream);
+  waistTie.position.set(0, 1.14, 0.36);
+  body.add(waistTie);
+  const tieKnot = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, 0.1), cream);
+  tieKnot.position.set(-0.18, 1.13, 0.4);
+  body.add(tieKnot);
 
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 16, 14), skin);
   head.position.y = 2.06;
   head.castShadow = true;
   body.add(head);
 
-  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), solid(0xc98a5e, { roughness: 0.8 }));
-  nose.position.set(0, 2.03, 0.26);
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), solid(0xc98a5e, { roughness: 0.8 }));
+  nose.position.set(0, 2.0, 0.27);
   body.add(nose);
 
-  const moustache = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.07, 0.08), solid(0x3a2a1e, { roughness: 0.9 }));
-  moustache.position.set(0, 1.94, 0.24);
-  body.add(moustache);
+  // Googly eyes, wrong sizes on purpose, sitting proud of the head the way Gritty's do. They are the
+  // whole face: no flat painted features, just two balls that never quite agree on where to look.
+  const eyes = [];
+  const eyeSpecs = [
+    { x: -0.14, y: 2.125, r: 0.12, tilt: 0.22, phase: 0.4 },
+    { x: 0.145, y: 2.075, r: 0.098, tilt: -0.3, phase: 1.9 },
+  ];
+  for (const spec of eyeSpecs) {
+    const white = new THREE.Mesh(new THREE.SphereGeometry(spec.r, 14, 12), eyeWhite);
+    white.position.set(spec.x, spec.y, 0.22);
+    white.rotation.z = spec.tilt;
+    white.castShadow = true;
+    body.add(white);
+    const pupil = new THREE.Mesh(new THREE.SphereGeometry(spec.r * 0.44, 10, 8), pupilMat);
+    pupil.position.set(0, 0, spec.r * 0.74);
+    white.add(pupil);
+    const glint = new THREE.Mesh(new THREE.SphereGeometry(spec.r * 0.15, 6, 6), solid(0xffffff, { roughness: 0.2 }));
+    glint.position.set(spec.r * 0.16, spec.r * 0.18, spec.r * 0.86);
+    white.add(glint);
+    eyes.push({ white, pupil, base: { x: pupil.position.x, y: pupil.position.y }, phase: spec.phase, r: spec.r });
+  }
+
+  // Brows at different angles: one suspicious, one delighted. It is the cheapest way to make a man look
+  // like he has no idea what he is doing and is thrilled about it.
+  const browSpecs = [
+    { x: -0.13, y: 2.235, tilt: 0.34 },
+    { x: 0.135, y: 2.205, tilt: -0.16 },
+  ];
+  for (const spec of browSpecs) {
+    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.045, 0.05), solid(0x3a2a1e, { roughness: 0.9 }));
+    brow.position.set(spec.x, spec.y, 0.24);
+    brow.rotation.z = spec.tilt;
+    body.add(brow);
+  }
+
+  // A real moustache: two rounded wings under the nose, not a straw-coloured slab across the face.
+  for (const side of [-1, 1]) {
+    const wing = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), solid(0x3a2a1e, { roughness: 0.9 }));
+    wing.position.set(side * 0.075, 1.925, 0.275);
+    wing.scale.set(1.1, 0.38, 0.4);
+    wing.rotation.z = side * 0.22;
+    body.add(wing);
+  }
 
   // The chef's band stays; the puff is replaced by a pilgrim hat, which he is wearing for reasons he
   // has never explained. It is a size too big, so it slides and wobbles as he runs — you can spot him
@@ -122,15 +202,36 @@ export function createChef(atlas) {
   cleaver.add(grip);
   arms[1].add(cleaver);
 
+  // Chef bottoms: a waistband, dark trousers with a side stripe, and proper shoes, so he reads as a cook
+  // from the hips down instead of a jacket with two sticks under it.
+  const waist = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.36, 0.18, 14), trouser);
+  waist.position.y = 0.95;
+  body.add(waist);
+
   const legs = [-1, 1].map((side) => {
     const pivot = new THREE.Group();
-    pivot.position.set(side * 0.18, 0.86, 0);
-    const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.13, 0.5, 4, 8), solid(0x2a2a33, { roughness: 0.9 }));
-    leg.position.y = -0.34;
+    pivot.position.set(side * 0.18, 0.9, 0);
+    const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.15, 0.46, 4, 8), trouser);
+    leg.position.y = -0.36;
     pivot.add(leg);
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.44, 0.035), trouserStripe);
+    stripe.position.set(side * 0.12, -0.34, 0);
+    pivot.add(stripe);
+    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.12, 0.34), solid(0x17130f, { roughness: 0.85 }));
+    shoe.position.set(0, -0.63, 0.06);
+    shoe.castShadow = true;
+    pivot.add(shoe);
     body.add(pivot);
     return pivot;
   });
+
+  // Cuffs on the wrists and cream turns at the collar line finish the uniform.
+  for (const side of [-1, 1]) {
+    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.135, 0.135, 0.08, 10), cream);
+    cuff.position.y = -0.5;
+    cuff.rotation.x = Math.PI / 2;
+    arms[side === -1 ? 0 : 1].add(cuff);
+  }
 
   const hand = new THREE.Vector3();
   let clock = 0;
@@ -172,6 +273,14 @@ export function createChef(atlas) {
         ? Math.atan2(dx, dz)
         : root.rotation.y;
     root.rotation.y += Math.atan2(Math.sin(facing - root.rotation.y), Math.cos(facing - root.rotation.y)) * Math.min(1, delta * 5);
+
+    // Googly eyes: two independent wobbles, out of phase, so he always looks like he is trying to focus
+    // on two different things at once — which, given the hat, he is.
+    for (const eye of eyes) {
+      eye.pupil.position.x = eye.base.x + Math.sin(clock * (1.4 + eye.phase * 0.2) + eye.phase) * 0.038;
+      eye.pupil.position.y = eye.base.y + Math.cos(clock * (1.9 + eye.phase * 0.3) + eye.phase) * 0.03;
+      eye.white.rotation.z += (Math.sin(clock * 0.8 + eye.phase) * 0.18 - eye.white.rotation.z) * 0.1;
+    }
 
     // The hat is barely attached: it leans with the stride and settles when he stops.
     pilgrim.rotation.z = 0.09 + Math.sin(clock * 1.4) * 0.025 + Math.sin(stride * 2) * 0.07 * (moving ? 1 : 0);

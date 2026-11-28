@@ -570,7 +570,7 @@ function startRun() {
   // The fire is not a cutscene: it is already burning behind him, and it is the reason he is running.
   if (fire) {
     fire.clear();
-    fire.ignite(0, 0.35, 0.6, { strength: 1.35, life: FIRE.barn.grace + 6, radius: 1.5 });
+    fire.ignite(0, 0.35, 1.2, { strength: 1.1, life: FIRE.barn.grace + 6, radius: 1.0 });
     fire.ignite(-3.4, 0.3, -1.2, { strength: 0.9, life: FIRE.barn.grace + 4, radius: 0.9 });
     fire.ignite(3.8, 0.3, -2.4, { strength: 0.9, life: FIRE.barn.grace + 3, radius: 0.9 });
   }
