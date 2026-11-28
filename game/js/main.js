@@ -23,9 +23,11 @@ import {
   BOSSES,
   SILAS_TIERS,
   SILAS_LINES,
+  FIRE,
 } from './storyMap.js';
 import { BossDuel, createBossRig } from './bossFight.js';
 import { createGamepad } from './gamepad.js';
+import { createFireFX } from './fireFX.js';
 import { createLighting } from './lightingEngine.js';
 import { createPhysics } from './physicsWorld.js';
 import { createTurkey } from './turkeyRig.js';
@@ -84,6 +86,7 @@ let qualityTier = null;
 let lighting = null;
 // Declared before the governor: its quality callback can fire during construction.
 let particles = null;
+let fire = null;
 function applyQuality(tier) {
   qualityTier = tier;
   renderer.shadowMap.enabled = !!tier.shadows;
@@ -453,6 +456,15 @@ function resetWorld() {
   world.gap = SEEK.startBack;
   world.lives = RUN.lives;
   world.score = 0;
+  world.barnT = 0;
+  world.deathCause = null;
+  world.barnTick = -1;
+  world.barnWarned = false;
+  world.barnTrailT = 0;
+  world.barnTrailSide = 1;
+  world.hideT = 0;
+  world.hideWarned = false;
+  if (fire) fire.clear();
   world.corn = 0;
   world.parries = 0;
   world.gobbles = 0;
@@ -513,6 +525,9 @@ function resetWorld() {
     physics.knives.slice().forEach((knife) => physics.removeKnife(knife));
   }
   chef.reset(0);
+  // He was in the barn with Kip when the pot went over, so he starts ahead of the bird, in the smoke,
+  // walking toward the door the way a man walks when his hat is on fire. Kip has to get past him.
+  chef.root.position.set(-2.2, 0, -8.5);
   killCam.reset();
   feel.reset();
   audio.resetParryScale();
@@ -539,7 +554,16 @@ function startRun() {
     7000,
   );
   photoTag.style.opacity = '0';
-  hud.status('Run for the trees');
+  // The fire is not a cutscene: it is already burning behind him, and it is the reason he is running.
+  if (fire) {
+    fire.clear();
+    fire.ignite(0, 0.35, 0.6, { strength: 1.35, life: FIRE.barn.grace + 6, radius: 1.5 });
+    fire.ignite(-3.4, 0.3, -1.2, { strength: 0.9, life: FIRE.barn.grace + 4, radius: 0.9 });
+    fire.ignite(3.8, 0.3, -2.4, { strength: 0.9, life: FIRE.barn.grace + 3, radius: 0.9 });
+  }
+  hud.callout('THE POT WENT OVER', 'red');
+  hud.status('The barn is on fire. Out the door, now.');
+  silasMutter('fire');
 }
 
 function pauseGame() {
@@ -734,18 +758,65 @@ function tryHide() {
   world.bush = bush;
   world.hidden = true;
   world.hidePrompt = false;
+  world.hideT = 0;
+  world.hideWarned = false;
   kip.setVisible(false);
   audio.hide();
   hud.callout('HIDDEN', 'cyan');
-  hud.status('Hold still. He is listening for you.');
+  hud.status('Hold still — and do not stay in here long.');
 }
 
 /** Out of cover without the noise: deaths, wins and drafts are not a pop-out. */
 function leaveCover() {
+  world.hideT = 0;
+  world.hideWarned = false;
   if (!world.hidden) return;
   world.hidden = false;
   world.bush = null;
   kip.setVisible(true);
+}
+
+/**
+ * The hedge goes up. Silas does not wade into a bush after a bird; he lights it and waits. Losing a life
+ * is the cheap half of the cost — being thrown out of cover in front of him is the expensive half.
+ */
+function igniteBush() {
+  if (world.screen !== 'play' || !world.hidden) return;
+  const bush = world.bush;
+  leaveCover();
+  if (fire && bush) {
+    // The fire goes in at the top of the hedge, not in its roots: the leaves are what burns, and the
+    // flames have to climb above the cover or the player is smoked out by something he cannot see.
+    fire.ignite(bush.x, 1.1, bush.z, { strength: 1.6, life: FIRE.bush.life, radius: 1.5 });
+    fire.ignite(bush.x, 0.55, bush.z, { strength: 0.8, life: FIRE.bush.life, radius: 1.6 });
+  }
+  world.lives -= 1;
+  world.invuln = Math.max(world.invuln, RUN.invulnerable);
+  combat.breakCombo();
+  world.combo = combat.combo;
+  hud.callout('SMOKED OUT', 'red');
+  hud.status('He set the bush on fire. Of course he did.');
+  silasMutter('fire');
+  audio.alert(2);
+  audio.hit();
+  feel.punch(0.08, 0.4);
+  if (particles) particles.burst(world.fx, world.y + 1, world.fz, 22, 4.4, 4.2);
+  makeNoise(SEEK.hearPop);
+  if (world.lives <= 0) die();
+}
+
+/** Stand in a burning building and the building wins. */
+function burnUp() {
+  if (world.screen !== 'play') return;
+  hud.callout('BURNED ALIVE', 'red');
+  hud.status('The barn came down on you.');
+  silasMutter('fire');
+  feel.punch(0.14, 1);
+  audio.hit();
+  if (particles) particles.burst(world.fx, world.y + 1, world.fz, 32, 5, 5);
+  world.deathCause = 'fire';
+  world.lives = 0;
+  die();
 }
 
 /** There is no quiet exit: the pop is the cost of leaving cover. */
@@ -848,6 +919,7 @@ function caughtBySilas() {
   // A catch gives more grace than a blade does: enough to be on the move before he can start again.
   world.invuln = Math.max(RUN.invulnerable, SEEK.catchGrace);
   world.silasStun = SEEK.recover;
+  world.deathCause = 'catch';
   world.silasFixT = 0;
   world.silasCutT = 0;
   world.silasCutFast = false;
@@ -1054,7 +1126,7 @@ function finishRun() {
   } catch {
     world.best = best;
   }
-  hud.report(world, world.escaped, world.best, runArchetype(world, world.escaped));
+  hud.report(world, world.escaped, world.best, runArchetype(world, world.escaped), world.deathCause);
   hud.show('over');
   photoTag.style.opacity = '0';
 }
@@ -1522,6 +1594,56 @@ function updateCamera(dt) {
 function playUpdate(dt) {
   world.time += dt;
 
+  // ---- the fire -------------------------------------------------------------------------------
+  // Two clocks, both of them his: the barn he starts in, and every hedge he hides in. Standing still
+  // used to be free; now it is the one thing the field punishes on a timer.
+  if (world.screen === 'play') {
+    if (world.fz > -CORN.fieldStart) {
+      world.barnT = (world.barnT ?? 0) + dt;
+      const frac = world.barnT / FIRE.barn.grace;
+      if (!world.barnWarned && frac >= FIRE.barn.warn) {
+        world.barnWarned = true;
+        hud.callout('THE BARN IS GOING UP', 'red');
+        silasMutter('fire');
+        audio.alert(1);
+      }
+      // Wall fires behind him every second and a half: the building is burning in his mirrors too.
+      world.barnTrailT = (world.barnTrailT ?? 0) - dt;
+      if (world.barnTrailT <= 0 && fire) {
+        world.barnTrailT = FIRE.barn.trail;
+        const side = -(world.barnTrailSide ?? 1);
+        world.barnTrailSide = side;
+        fire.ignite(side * 8.8, 0.25, Math.min(-1, world.fz + 4.5), {
+          strength: 0.62,
+          life: FIRE.barn.life,
+          radius: 0.7,
+        });
+      }
+      if (frac > 0.35) {
+        const left = Math.max(0, Math.ceil(FIRE.barn.grace - world.barnT));
+        if (left !== world.barnTick) {
+          world.barnTick = left;
+          hud.status(`The barn is burning · ${left}`);
+        }
+      }
+      if (world.barnT >= FIRE.barn.grace) {
+        burnUp();
+        return;
+      }
+    }
+
+    if (world.hidden) {
+      world.hideT = (world.hideT ?? 0) + dt;
+      if (!world.hideWarned && world.hideT >= FIRE.bush.warn) {
+        world.hideWarned = true;
+        hud.callout('HE HAS A MATCH', 'red');
+        silasMutter('fire');
+        audio.alert(1);
+      }
+      if (world.hideT >= FIRE.bush.hold) igniteBush();
+    }
+  }
+
   // A gate is a duel until it is broken: the run stops, the cook steps out, the field waits.
   if (
     world.screen === 'play' &&
@@ -1663,6 +1785,7 @@ function playUpdate(dt) {
   });
   world.parriedFlash = 0;
   if (particles) particles.update(dt);
+  if (fire) fire.update(dt);
 
   sabotage.update(
     dt,
@@ -2449,6 +2572,8 @@ async function boot() {
   sabotage.setClear((x, z) => !roamField.bushAt(x, z));
   countertop = createCountertop(scene, atlas);
   particles = createParticles(scene, atlas, qualityTier?.particleScale ?? 1);
+  // The barn fire and the hedges he torches share one emitter list, so they share one light.
+  fire = createFireFX(scene);
   custom.paint();
   bindUi();
   world.best = readBest();

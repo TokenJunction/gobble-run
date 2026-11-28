@@ -293,13 +293,21 @@ export function createHud(document) {
     set(el.titleMode, 'mode', modeLabel);
   }
 
-  function report(state, win, best, archetype = '') {
+  function report(state, win, best, archetype = '', cause = null) {
     if (el.overArchetype) el.overArchetype.textContent = archetype;
-    el.overKicker.textContent = win ? 'The trees, and the portal beyond' : 'The oven wins';
-    el.overTitle.textContent = win ? 'Escaped!' : 'Roasted';
-    el.overLine.textContent = win
-      ? 'You made the timberline and the portal took you. Somewhere a chef is shouting at a hot oven.'
-      : 'He had you at the counter. The oven door was already open.';
+    if (!win && cause === 'fire') {
+      // Burning to death in the barn is its own ending, not a catch: the oven never got a turn.
+      el.overKicker.textContent = 'The barn wins';
+      el.overTitle.textContent = 'Well Done';
+      el.overLine.textContent =
+        'You stayed in a burning building. The oven never even got a turn. Silas is insured; you are not.';
+    } else {
+      el.overKicker.textContent = win ? 'The trees, and the portal beyond' : 'The oven wins';
+      el.overTitle.textContent = win ? 'Escaped!' : 'Roasted';
+      el.overLine.textContent = win
+        ? 'You made the timberline and the portal took you. Somewhere a chef is shouting at a hot oven.'
+        : 'He had you at the counter. The oven door was already open.';
+    }
     el.overDistance.textContent = `${Math.round(state.distance)} m`;
     el.overParries.textContent = String(state.parries);
     el.overGobbles.textContent = String(state.gobbles);

@@ -211,11 +211,36 @@ export const SILAS_LINES = {
     'It’s a pilgrim hat. It’s for the holiday.',
     'I named him Gerald. Gerald the turkey.',
   ],
+  fire: [
+    'Burn it! Burn the whole barn, I don’t care!',
+    'I can cook him in the field! It’s the same thing!',
+    'Smoke him out! That is a chef thing to do!',
+    'The hat is on fire. The HAT IS ON FIRE.',
+    'We are going to need a new barn. And a new hat.',
+    'That is coming out of my wages. I don’t get wages.',
+  ],
   win: [
     'Fine! FINE. Take the hat.',
     'I wasn’t ready. I had a hat on.',
     'You’re still going in the oven. Later. In the oven. Later.',
   ],
+};
+
+// Fire is the reason the run exists: Kip kicked clear of the pot, the oil went over, and the barn went
+// with it. Two clocks hang off that — the one on the building he starts in, and the one on every hedge
+// he hides in, because the man outside has a lantern and no patience.
+export const FIRE = {
+  barn: {
+    grace: 16, // seconds in the barn before it is unsurvivable
+    warn: 0.55, // fraction of the grace when he is first told to move
+    trail: 1.5, // seconds between the wall fires that chase him out
+    life: 8, // how long each wall fire burns
+  },
+  bush: {
+    hold: 6.5, // seconds hidden before the hedge goes up under him
+    warn: 3.6, // when the match is struck, so there is time to leave
+    life: 9, // how long the burning hedge stays lit
+  },
 };
 
 // How hard Silas is trying, by how many gates Kip has broken. Tier 0 is the teaching stretch: he
