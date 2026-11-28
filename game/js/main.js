@@ -271,6 +271,9 @@ const pointer = new THREE.Vector2(0, 0);
 const pointerNdc = new THREE.Vector2(0, 0);
 const scratch = new THREE.Vector3();
 const camBase = new THREE.Vector3();
+// The rig's own heading, eased toward Kip's. Turning rotates the frame around him instead of sliding
+// the camera sideways after him, which is the difference between a chase cam and a drunken one.
+let camHeading = 0;
 let clock = 0;
 let dyingTimer = 0;
 let replayT = 0;
@@ -316,6 +319,7 @@ function resetWorld() {
   world.ambushDone = [];
   world.coastRate = DRIVE.start / DRIVE.release;
   world.heading = 0;
+  camHeading = 0;
   world.turn = 0;
   world.fx = 0;
   world.fz = 0;
@@ -934,11 +938,17 @@ function updateCamera(dt) {
     return;
   }
   if (world.screen === 'dying') {
-    // Killer POV: over the chef's shoulder and down the road at Kip, not a side-on diorama.
+    // Killer POV: the camera stands on the line from Kip through Silas, so the last thing the bird
+    // sees is the man closing on him whatever angle he was caught at.
     const chefX = chef.root.position.x;
     const chefZ = chef.root.position.z;
+    let dx = chefX - kip.root.position.x;
+    let dz = chefZ - kip.root.position.z;
+    const reach = Math.hypot(dx, dz) || 1;
+    dx /= reach;
+    dz /= reach;
     camera.position.lerp(
-      scratch.set(chefX + 0.95, 2.35, chefZ + 1.7),
+      scratch.set(chefX + dx * 2.3, 2.25, chefZ + dz * 2.3),
       Math.min(1, dt * 3.4),
     );
     camera.lookAt(kip.root.position.x, 1.05, kip.root.position.z);
@@ -975,14 +985,22 @@ function updateCamera(dt) {
   }
 
   const view = CAMERAS[camMode] ?? CAMERAS[0];
-  const headX = Math.sin(world.heading);
-  const headZ = -Math.cos(world.heading);
+  const drift = Math.atan2(
+    Math.sin(world.heading - camHeading),
+    Math.cos(world.heading - camHeading),
+  );
+  camHeading += drift * (1 - Math.exp(-dt * 9));
+  const headX = Math.sin(camHeading);
+  const headZ = -Math.cos(camHeading);
   // The camera sits behind the heading, so a turn shows the field turning with Kip. In cover it pulls
-  // in to BUSH.camBack: the bush becomes the frame.
-  const back = (world.hidden ? BUSH.camBack : CAMERA.back) + view.back + mods.camBack;
+  // in to BUSH.camBack: the bush becomes the frame. Faster running opens the standoff a little.
+  const carry = Math.min(1.7, Math.abs(world.speed) * CAMERA.speedPull);
+  const back = (world.hidden ? BUSH.camBack : CAMERA.back + carry) + view.back + mods.camBack;
+  const indoors = world.distance < CORN.fieldStart - 1.5;
+  const restHeight = (indoors ? CAMERA.barnHeight : CAMERA.height) + view.height;
   const target = scratch.set(
     world.fx - headX * back,
-    CAMERA.height + view.height + world.y * 0.42 - (world.airborne ? 0.35 : 0) + (world.hidden ? 0.5 : 0),
+    restHeight + world.y * 0.42 - (world.airborne ? 0.35 : 0) + (world.hidden ? 0.5 : 0),
     world.fz - headZ * back,
   );
 
@@ -995,10 +1013,13 @@ function updateCamera(dt) {
     // The peek: from inside a bush the camera turns to watch him coming instead of staring ahead.
     chaseLook.set(chef.root.position.x, 1.5, chef.root.position.z);
   } else {
+    // Aim ahead of him rather than at him: the lane holds the middle of the frame and the bird sits
+    // in the lower third, which is the only place it can sit and still show what is coming.
+    const ahead = CAMERA.lookAhead + Math.abs(world.speed) * 0.05;
     chaseLook.set(
-      world.fx + headX * 9,
+      world.fx + headX * ahead,
       CAMERA.lookHeight + view.look + world.y * 0.6,
-      world.fz + headZ * 9,
+      world.fz + headZ * ahead,
     );
   }
 
@@ -1009,8 +1030,10 @@ function updateCamera(dt) {
     camBase.lerpVectors(swoopFrom, target, eased);
     lookTmp.lerpVectors(swoopLook, chaseLook, eased);
   } else {
-    camBase.lerp(target, Math.min(1, dt * 5.5));
-    lookTmp.copy(chaseLook);
+    // Frame-rate independent easing on both the body and the aim. The aim used to snap while the
+    // body eased, which is what made a turn read as the world sliding under a swinging lens.
+    camBase.lerp(target, 1 - Math.exp(-dt * (CAMERA.posLambda ?? 18)));
+    lookTmp.lerp(chaseLook, 1 - Math.exp(-dt * (CAMERA.lookLambda ?? 22)));
   }
   camera.position.copy(camBase);
   camera.lookAt(lookTmp);
@@ -1062,7 +1085,7 @@ function playUpdate(dt) {
     ? Math.max(-1, Math.min(1, bot.turn ?? 0))
     : (held.has('KeyD') || held.has('ArrowRight') ? 1 : 0) -
       (held.has('KeyA') || held.has('ArrowLeft') ? 1 : 0);
-  world.heading += turnInput * DRIVE.turn * dt * (world.hidden ? 0.5 : 1);
+  world.heading += turnInput * DRIVE.turn * mods.laneEase * dt * (world.hidden ? 0.5 : 1);
   world.turn += (turnInput - world.turn) * Math.min(1, dt * 8);
 
   const headX = Math.sin(world.heading);
@@ -1133,7 +1156,9 @@ function playUpdate(dt) {
   world.parryGlow = combat.parryCooldown <= 0 ? 1 : 0;
 
   kip.root.position.set(world.fx, world.y, world.fz);
-  kip.root.rotation.y = -world.heading - world.turn * 0.16;
+  // The rig is modelled looking down +z while the run travels toward -z, so the bird is turned to
+  // face his heading rather than away from it.
+  kip.root.rotation.y = Math.PI - world.heading - world.turn * 0.16;
   kip.update(dt, {
     airborne: world.airborne,
     sliding: world.sliding,
@@ -1561,6 +1586,8 @@ function frame(now) {
   } else if (world.screen === 'title') {
     clock += raw;
     kip.root.position.set(1.7, 0, -5.2);
+    // The title card is a portrait: he faces the lens, then turns away when the run starts.
+    kip.root.rotation.y = 0;
     kip.update(raw, { airborne: false, sliding: false, dashing: false, speed: 6 });
     countertop.update(raw, clock);
     lighting.follow(scratch.set(0, 0, -5), []);
@@ -1956,6 +1983,7 @@ function showcase() {
   world.y = 0;
   world.airborne = false;
   kip.root.position.set(0, 0, world.fz);
+  kip.root.rotation.y = Math.PI;
   kip.update(0.016, { airborne: false, sliding: false, dashing: false, speed: 21, parried: true });
   combat.combo = 7;
   combat.heat = 68;
@@ -1973,6 +2001,7 @@ function stageShot(name) {
     hud.show('title');
     chef.root.visible = false;
     kip.root.position.set(1.7, 0, -5.2);
+    kip.root.rotation.y = 0;
     countertop.update(0.016, 1.2);
     camera.position.set(1.7, 2.6, 4.2);
     camera.lookAt(1.7, 1.0, -5.6);
@@ -2021,15 +2050,16 @@ function stageShot(name) {
     }
     hud.update(world, actAt(world.distance).name);
     const close = world.screen === 'over';
+    const shotIndoors = world.distance < CORN.fieldStart - 1.5;
     camera.position.set(
       world.fx,
-      close ? CAMERA.height + 1.1 : CAMERA.height,
+      (shotIndoors ? CAMERA.barnHeight : CAMERA.height) + (close ? 1.1 : 0),
       world.fz + (close ? CAMERA.back + 2.6 : CAMERA.back),
     );
     camera.lookAt(
       world.fx,
       close ? 1.1 : CAMERA.lookHeight + (CAMERAS[camMode] ?? CAMERAS[0]).look,
-      world.fz - 9,
+      world.fz - (close ? 9 : CAMERA.lookAhead),
     );
     lighting.follow(scratch.set(world.fx, 0, world.fz), sabotage.nearestOvens(world.fz));
   }

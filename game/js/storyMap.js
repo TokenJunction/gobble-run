@@ -30,7 +30,7 @@ export const DRIVE = {
   accel: 12,
   brake: 18,
   release: 0.35,
-  turn: 2.4,
+  turn: 3.0,
   floor: 6,
   halfWidth: 11,
 };
@@ -213,10 +213,18 @@ export const SPAWN = {
 };
 
 export const CAMERA = {
-  back: 5.7,
-  height: 2.8,
-  lookAhead: -9,
-  lookHeight: 1.15,
+  back: 6.3,
+  height: 2.6,
+  // Under the barn's 4.4 m ceiling a tall camera fills the top of the frame with planks, so the
+  // opening act runs a lower rig that lifts as he clears the door.
+  barnHeight: 2.1,
+  lookAhead: 7.0,
+  lookHeight: 1.3,
   fov: 62,
   swoop: 0.75,
+  // Exponential follow rates. Higher is tighter; these are frame-rate independent.
+  posLambda: 18,
+  lookLambda: 22,
+  // Extra metres of standoff per m/s, so speed reads as the frame opening up.
+  speedPull: 0.05,
 };
