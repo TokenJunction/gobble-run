@@ -439,6 +439,19 @@ export function createAudio() {
       noiseBurst(now, 0.16, 0.05, 2400, 'highpass');
     },
 
+    /** Silas talks: three low vowels with the pitch falling out of them, no words in it. */
+    mutter() {
+      if (silent) return;
+      const audio = ensure();
+      if (!audio || !enabled) return;
+      const now = audio.currentTime;
+      [0, 0.13, 0.3].forEach((offset, index) => {
+        note(126 - index * 8, now + offset, 0.16, 'sawtooth', 0.05, 4);
+        note(252 - index * 16, now + offset, 0.1, 'triangle', 0.02);
+      });
+      noiseBurst(now + 0.02, 0.22, 0.025, 420);
+    },
+
     /** The gates: two low hits, chest first, before the cleaver is even in shot. */
     don() {
       if (silent) return;

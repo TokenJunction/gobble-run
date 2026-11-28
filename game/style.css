@@ -2638,3 +2638,29 @@ kbd {
 #heat {
   align-items: flex-end;
 }
+
+/* Silas on the poster: a paper caption, the way a character introduces himself. */
+.silas-cameo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.45rem;
+  margin: 0.9rem 0 0.2rem;
+  padding: 0.4rem 0.55rem 0.42rem;
+  border-left: 3px solid #b3342a;
+  background: rgba(255, 255, 255, 0.14);
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+
+.silas-cameo .cameo-name {
+  font-size: 0.6rem;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  opacity: 0.75;
+  white-space: nowrap;
+}
+
+.silas-cameo .cameo-line {
+  font-style: italic;
+}

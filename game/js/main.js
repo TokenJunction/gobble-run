@@ -180,6 +180,11 @@ scene.add(chef.root);
 // The gate bosses, their duel state machine, the ring that telegraphs a strike, and the plate Kip
 // picks up off the first one.
 const bossRig = createBossRig(atlas);
+// A single warm light for the title card, so the cook in the hat is not a silhouette in the back of
+// the kitchen. It is only ever on while he is standing there.
+const cameoLight = new THREE.PointLight(0xffc98a, 0, 16, 2);
+cameoLight.position.set(3.9, 3.4, -4.4);
+scene.add(cameoLight);
 bossRig.root.add(blobShadow(1.35));
 scene.add(bossRig.root);
 const duel = new BossDuel();
@@ -602,6 +607,7 @@ function resetWorld() {
   world.comboDone = false;
   hud.callHide();
   bossRig.reset();
+  cameoLight.intensity = 0;
   if (arena) arena.hide();
   warnRing.visible = false;
   armourPlate.visible = false;
@@ -816,7 +822,49 @@ function showTitle() {
   world.doorT = 1;
   document.getElementById('countdown')?.classList.remove('on');
   hud.titleStats(world.best, `${countertop.settings.label} · ${MODES[countertop.mode].name}`);
+  // The cook is in the room from the first frame, in the hat, with something to say about it.
+  silasCameo(true);
 }
+
+// A quote from the cook on the title card, and the man himself standing in the kitchen wearing the
+// pilgrim hat. He is the whole reason the run exists; the player should meet him before the whistle.
+let cameoQuoteT = 0;
+let cameoLine = '';
+function silasCameo(reset = false) {
+  bossRig.configure(2);
+  bossRig.root.position.set(3.9, 0, -5.6);
+  bossRig.root.rotation.y = -0.34;
+  bossRig.root.scale.setScalar(1.16);
+  bossRig.root.visible = true;
+  cameoLight.intensity = 2.6;
+  bossRig.update(0.016, 'ready', 1);
+  if (reset || !cameoLine) {
+    const pool = SILAS_LINES.watching.concat(SILAS_LINES.plan);
+    cameoLine = pool[Math.floor(Math.random() * pool.length)];
+    const line = document.getElementById('title-silas-line');
+    if (line) line.textContent = `“${cameoLine}”`;
+    cameoQuoteT = 0;
+  }
+}
+
+function cycleCameo() {
+  const pool = SILAS_LINES.watching.concat(SILAS_LINES.plan);
+  const next = pool[Math.floor(Math.random() * pool.length)];
+  cameoLine = next === cameoLine ? pool[(pool.indexOf(next) + 1) % pool.length] : next;
+  const line = document.getElementById('title-silas-line');
+  if (line) line.textContent = `“${cameoLine}”`;
+  audio.mutter();
+}
+
+// The first gesture unlocks audio, so that is the first chance to actually hear the quote.
+function unlockCameoVoice() {
+  audio.unlock();
+  if (world.screen === 'title' || world.screen === 'setup') audio.mutter();
+  window.removeEventListener('pointerdown', unlockCameoVoice);
+  window.removeEventListener('keydown', unlockCameoVoice);
+}
+window.addEventListener('pointerdown', unlockCameoVoice);
+window.addEventListener('keydown', unlockCameoVoice);
 
 function bindUi() {
   // The call chips are buttons on a phone: tap the lit one, in order, and the call is played.
@@ -2765,6 +2813,14 @@ function frame(now) {
     dyingUpdate(raw);
   } else if (world.screen === 'title' || world.screen === 'setup') {
     clock += raw;
+    if (bossRig.root.visible) {
+      bossRig.update(raw, 'ready', 1);
+      cameoQuoteT += raw;
+      if (cameoQuoteT > 9) {
+        cameoQuoteT = 0;
+        cycleCameo();
+      }
+    }
     kip.root.position.set(1.7, 0, -5.2);
     // The title card is a portrait: he faces the lens, then turns away when the run starts.
     kip.root.rotation.y = 0;
@@ -3164,6 +3220,8 @@ async function boot() {
   applyDisplaySettings();
   hud.update(world, ACTS[0].name);
   countertop.update(0, 0);
+  // The cook is already in the kitchen on the first frame, hat and all.
+  silasCameo(true);
 
   const params = new URLSearchParams(window.location.search);
   const shot = params.get('shot');
