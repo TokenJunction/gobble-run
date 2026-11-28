@@ -44,6 +44,8 @@ import { createField } from './freeField.js';
 import { createSabotage } from './sabotageSystem.js';
 import { createCornField, clumpNear } from './cornField.js';
 import { createBarn } from './barnInterior.js';
+import { createDeadEnds } from './deadEnds.js';
+import { createBossArena } from './bossArena.js';
 import { drawCards, createDraft } from './pantryDraft.js';
 import { createKillCam } from './killCamBuffer.js';
 import { createHud } from './diegeticHud.js';
@@ -182,6 +184,8 @@ const roamField = createField(scene, atlas);
 let sabotage = null;
 let cornField = null;
 let barn = null;
+let deadEnds = null;
+let arena = null;
 let countertop = null;
 let physics = null;
 const custom = createCustomization(document);
@@ -552,6 +556,7 @@ function resetWorld() {
   world.bossWinT = 0;
   world.countdown = 0;
   world.doorT = 1;
+  world.inPocket = false;
   world.bossesBeaten = 0;
   world.silasTier = 0;
   world.armourCharges = 0;
@@ -561,6 +566,7 @@ function resetWorld() {
   world.comboDone = false;
   hud.callHide();
   bossRig.reset();
+  if (arena) arena.hide();
   warnRing.visible = false;
   armourPlate.visible = false;
   armourPlate.material.color.setHex(0x9aa6b8);
@@ -1405,6 +1411,7 @@ function runArchetype(state, win) {
 function finishRun() {
   world.screen = 'over';
   world.bossActive = false;
+  if (arena) arena.hide();
   duel.end();
   bossRig.root.visible = false;
   warnRing.visible = false;
@@ -1468,6 +1475,7 @@ function startBoss(index) {
   bossRig.root.position.set(0, 0, world.fz - def.gap);
   bossRig.root.rotation.y = 0;
   bossRig.root.visible = true;
+  if (arena) arena.place(0, world.fz, def.gap);
   chef.root.visible = false;
   warnRing.visible = false;
   duel.begin(index, {
@@ -1493,6 +1501,7 @@ function startBoss(index) {
     tone: 'gate',
   });
   audio.sting('gate');
+  audio.don();
   hud.banner({ sub: def.sub, name: def.name, line: def.line }, 2.8);
   hud.status(def.line);
   audio.alert(2);
@@ -1819,6 +1828,7 @@ function applyReward() {
   world.rewardPending = null;
   world.bossesBeaten += 1;
   world.nextBoss = Math.min(BOSSES.length, world.bossesBeaten);
+  if (arena) arena.hide();
   // Every gate winds Silas up one notch: not trying, walking, angry, done with you.
   world.silasTier = Math.min(SILAS_TIERS.length - 1, world.bossesBeaten);
   world.lifeSlots = Math.min(4, world.lifeSlots + 1);
@@ -2160,6 +2170,25 @@ function playUpdate(dt) {
 
   // Distance is measured toward the gate only: turning and reversing earn nothing.
   world.distance = Math.max(world.distance, -world.fz);
+
+  // The dead ends: a hedge box open at the near end, closed at the far one. Walking in costs the
+  // metres it takes to back out, which is the whole point of it being there.
+  if (deadEnds) {
+    const pocket = deadEnds.clamp(world.fx, world.fz);
+    if (pocket.pocket) {
+      world.fx = pocket.x;
+      world.fz = pocket.z;
+      if (!world.inPocket) {
+        world.inPocket = true;
+        hud.callout('DEAD END', 'red');
+        hud.status('Back out. He is gaining.');
+        audio.alert(1);
+      }
+    } else if (world.inPocket) {
+      world.inPocket = false;
+    }
+  }
+  if (arena) arena.update(dt);
   cornField?.update(performance.now() / 1000, world.distance);
   barn?.update(world.distance, dt, world.doorT ?? 1);
   // The barn and its yard are a head start, not a score: metres only pay once he is in the corn.
@@ -3081,6 +3110,8 @@ async function boot() {
   sabotage = createSabotage(scene, atlas, physics);
   cornField = createCornField(scene);
   barn = createBarn(scene, atlas);
+  deadEnds = createDeadEnds(scene);
+  arena = createBossArena(scene);
   // Cover is for hiding, not for planting: nothing spawns inside a bush.
   sabotage.setClear((x, z) => !roamField.bushAt(x, z));
   countertop = createCountertop(scene, atlas);

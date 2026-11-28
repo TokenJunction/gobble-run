@@ -11,8 +11,8 @@
 
 import * as THREE from '../vendor/three.module.min.js';
 
-const PAPER = new THREE.Color(0.965, 0.945, 0.878);
-const INK = new THREE.Color(0.172, 0.141, 0.106);
+const PAPER = new THREE.Color(0.955, 0.93, 0.855);
+const INK = new THREE.Color(0.105, 0.085, 0.068);
 
 const vertexShader = /* glsl */ `
   varying vec2 vUv;
@@ -67,7 +67,7 @@ const fragmentShader = /* glsl */ `
   vec2 wobble(vec2 uv) {
     float n = valueNoise(uv * 9.0 + vec2(uTime * 0.06, uTime * 0.04));
     float m = valueNoise(uv * 23.0 - vec2(uTime * 0.05, uTime * 0.09));
-    return (vec2(n, m) - 0.5) * uTexel * 1.3;
+    return (vec2(n, m) - 0.5) * uTexel * 0.7;
   }
 
   // An edge at a chosen radius: 1 texel is a pencil line, 2 texels is the marker outline that makes a
@@ -76,73 +76,80 @@ const fragmentShader = /* glsl */ `
     vec2 t = uTexel * radius;
     float lx = luminance(tex(uv + vec2(t.x, 0.0))) - luminance(tex(uv - vec2(t.x, 0.0)));
     float ly = luminance(tex(uv + vec2(0.0, t.y))) - luminance(tex(uv - vec2(0.0, t.y)));
-    return smoothstep(0.05, 0.16, sqrt(lx * lx + ly * ly));
+    return smoothstep(0.09, 0.22, sqrt(lx * lx + ly * ly));
   }
 
   void main() {
     vec2 uv = vUv + wobble(vUv);
 
     // ---- watercolour wash ----------------------------------------------------------------------
-    // Four taps around the pixel: paint spreads, so the colour is soft and the detail survives only
-    // where the ink says so.
     vec3 centre = tex(uv);
     vec3 wet = (centre * 2.0
       + tex(uv + vec2(2.6, 1.4) * uTexel)
       + tex(uv - vec2(1.4, 2.6) * uTexel)
       + tex(uv + vec2(-2.2, 2.0) * uTexel)) / 5.0;
 
-    // Pigment: a touch more saturated than the render, and lifted so the sheet shows through it.
+    // Pigment: saturation pushed so a wash still has body, with a shoulder so the sky cannot blow
+    // out to bare paper. This is the difference between a painting and a bleached photograph.
     float lw = luminance(wet);
-    vec3 pig = mix(vec3(lw), wet, 1.14) * 1.06;
+    vec3 pig = mix(vec3(lw), wet, 1.12);
+    pig = pig / (pig + 0.3) * 1.24;
 
     // ---- the sheet -----------------------------------------------------------------------------
     vec3 paper = uPaper * (0.955 + paperGrain(vUv) * 0.07);
     float vignette = smoothstep(1.15, 0.35, length((vUv - 0.5) * vec2(1.0, 0.85)) * 1.5);
-    paper *= mix(0.97, 1.0, vignette);
+    paper *= mix(0.9, 1.0, vignette);
 
-    // Paint on paper: most of the colour, all of the tooth.
-    // Paint laid over the sheet, not multiplied into it: watercolour lightens what it covers.
-    vec3 wash = mix(paper, pig, 0.9) * 1.05;
+    // Paint laid over the sheet, nearly opaque: colour first, paper as the tooth showing through.
+    vec3 wash = mix(paper, pig, 0.96);
 
     // ---- cut paper -----------------------------------------------------------------------------
     float edgeThin = edgeAt(uv, 1.0);
-    float edgeFat = edgeAt(uv, 1.9);
-    float edge = max(edgeThin, edgeFat * 0.92);
+    float edgeFat = edgeAt(uv, 1.55);
+    float edge = max(edgeThin * 0.82, edgeFat * 0.55);
 
-    // Pigment pools where a wash meets its edge, and the cut edge itself catches a cream highlight:
-    // that pair is what makes flat colour read as separate pieces laid on a page.
-    wash *= 1.0 - edgeFat * 0.07;
+    // Pigment pools at a cut edge and the lit side catches cream: that pair is the paper look.
+    wash *= 1.0 - edgeFat * 0.16;
     float rim = clamp(edgeFat - edgeThin, 0.0, 1.0);
-    wash = mix(wash, paper * 1.04, rim * 0.34);
+    wash = mix(wash, paper * 1.06, rim * 0.18);
 
-    // Flat colour: a light posterise keeps the planes as planes, the way paint in a book does.
-    vec3 flatColour = floor(wash * 8.0 + 0.5) / 8.0;
-    wash = mix(wash, flatColour, 0.2);
+    // A light posterise keeps planes as planes without banding the field.
+    vec3 flatColour = floor(wash * 10.0 + 0.5) / 10.0;
+    wash = mix(wash, flatColour, 0.12);
 
-    // Shadows: lifted toward the sheet, then hatched, so the drawing keeps them as pencil does.
+    // ---- depth ---------------------------------------------------------------------------------
+    // Shadows go down, not up, and cool as they go: this is where the picture gets its depth. The old
+    // pass lifted everything toward the sheet, which is why the frame sat flat and pale.
     float shade = 1.0 - lw;
-    wash = mix(wash, paper * 0.8, smoothstep(0.5, 0.98, shade) * 0.3);
+    float deep = smoothstep(0.34, 0.95, shade);
+    wash = mix(wash, wash * vec3(0.74, 0.77, 0.86), deep * 0.5);
 
+    // A short contrast curve: more black, more colour, still inside the page.
+    wash = clamp((wash - 0.5) * 1.06 + 0.5, 0.0, 1.0);
+
+    // Hatching only in the deep shadow, and coarser: fine even strokes over the whole frame were the
+    // part that made the picture busy to look at.
     float lines = 0.0;
-    if (shade > 0.5) {
+    if (shade > 0.62) {
       vec2 p = vUv * vec2(1280.0, 720.0);
       float band = (p.x * 0.7071 + p.y * 0.7071);
-      float spacing = mix(13.0, 8.0, smoothstep(0.5, 0.92, shade));
+      float spacing = mix(18.0, 12.0, smoothstep(0.62, 0.95, shade));
       float stroke = sin(band / spacing * 6.28318 + valueNoise(p * 0.015) * 5.0);
       float gaps = smoothstep(0.25, 0.6, valueNoise(vec2(band * 0.05, p.y * 0.02)));
       lines = smoothstep(0.74, 0.99, stroke) * gaps;
-      lines *= smoothstep(0.5, 0.86, shade) * (1.0 - edge * 0.85);
+      lines *= smoothstep(0.62, 0.96, shade) * (1.0 - edge * 0.9);
     }
-    vec3 col = mix(wash, uInkColor, lines * 0.2);
+    vec3 col = mix(wash, uInkColor, lines * 0.13);
 
     // ---- ink -----------------------------------------------------------------------------------
     col = mix(col, uInkColor, clamp(edge * uInk, 0.0, 1.0));
 
     // A hair of tooth in the finished page.
-    col *= 0.975 + 0.025 * hash(vUv * vec2(1024.0, 1024.0));
+    col *= 0.985 + 0.015 * hash(vUv * vec2(1024.0, 1024.0));
 
     gl_FragColor = vec4(col, 1.0);
   }
+
 `;
 
 export function createInkPass(renderer, { on = true } = {}) {
@@ -164,7 +171,7 @@ export function createInkPass(renderer, { on = true } = {}) {
     tDiffuse: { value: target.texture },
     uTexel: { value: new THREE.Vector2(1 / 1280, 1 / 720) },
     uTime: { value: 0 },
-    uInk: { value: 0.92 },
+    uInk: { value: 0.8 },
     uWash: { value: 0.94 },
     uInkColor: { value: INK.clone() },
     uPaper: { value: PAPER.clone() },

@@ -439,6 +439,20 @@ export function createAudio() {
       noiseBurst(now, 0.16, 0.05, 2400, 'highpass');
     },
 
+    /** The gates: two low hits, chest first, before the cleaver is even in shot. */
+    don() {
+      if (silent) return;
+      const audio = ensure();
+      if (!audio || !enabled) return;
+      const now = audio.currentTime;
+      [0, 0.2].forEach((offset, index) => {
+        const freq = index === 0 ? 66 : 50;
+        note(freq, now + offset, 0.55, 'sine', 0.24);
+        note(freq * 2, now + offset, 0.18, 'triangle', 0.07);
+        noiseBurst(now + offset, 0.18, 0.08, 260);
+      });
+    },
+
     /** Ducking into the hay: a soft, low thump with a little straw rustle. */
     hide() {
       if (silent) return;
