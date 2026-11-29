@@ -331,15 +331,20 @@ export const COMBO = {
 // he hides in, because the man outside has a lantern and no patience.
 export const FIRE = {
   barn: {
-    ignite: 4.2, // seconds of quiet before the first flame: the run starts, then the kitchen goes
-    grace: 13, // seconds of burning before it is unsurvivable
+    // Thirty metres of barn is about three and a half seconds at throttle. Twelve seconds in total is
+    // three times what the room needs, so a player who fumbles the controls still gets out, and anyone
+    // who stands still is burned out of it.
+    ignite: 2.2, // seconds of quiet before the first flame: the run starts, then the kitchen goes
+    grace: 8.5, // seconds of burning before it is unsurvivable
     warn: 0.55, // fraction of the grace when he is first told to move
     trail: 1.5, // seconds between the wall fires that chase him out
     life: 8, // how long each wall fire burns
   },
   bush: {
-    hold: 6.5, // seconds hidden before the hedge goes up under him
-    warn: 3.6, // when the match is struck, so there is time to leave
+    // Cover is a breath, not a bed: five and a half seconds is long enough to let him walk past and
+    // short enough that hiding is never a safe place to wait out the clock.
+    hold: 5.5, // seconds hidden before the hedge goes up under him
+    warn: 2.4, // when the match is struck, so there is time to leave
     life: 9, // how long the burning hedge stays lit
   },
 };

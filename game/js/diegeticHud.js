@@ -156,9 +156,11 @@ export function createHud(document) {
           ? 'Tap to turn the oven'
           : 'T  turn the oven'
         : state.hidden
-          ? touchPrompt
-            ? 'Tap to come out'
-            : 'E  come out'
+          ? state.hideMatchLeft > 0
+            ? `${touchPrompt ? 'Tap out' : 'E  out'} — match ${Math.ceil(state.hideMatchLeft)}`
+            : touchPrompt
+              ? 'Tap to come out'
+              : 'E  come out'
           : state.hidePrompt
             ? touchPrompt
               ? 'Tap to hide'

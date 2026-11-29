@@ -1107,6 +1107,7 @@ function tryHide() {
   world.hidePrompt = false;
   world.hideT = 0;
   world.hideWarned = false;
+  world.hideMatchLeft = 0;
   kip.setVisible(false);
   audio.hide();
   hud.callout('HIDDEN', 'cyan');
@@ -1125,6 +1126,7 @@ function tryHide() {
 function leaveCover() {
   world.hideT = 0;
   world.hideWarned = false;
+  world.hideMatchLeft = 0;
   if (!world.hidden) return;
   world.hidden = false;
   world.bush = null;
@@ -2172,6 +2174,8 @@ function playUpdate(dt) {
       } else if (!world.barnWarned && frac >= FIRE.barn.warn) {
         world.barnWarned = true;
         hud.callout('THE BARN IS GOING UP', 'red');
+        // The callout is gone in a second; this stays up long enough to read and act on.
+        hud.hint('The barn is burning — get out', 4200);
         silasMutter('fire');
         audio.alert(1);
       }
@@ -2203,11 +2207,19 @@ function playUpdate(dt) {
 
     if (world.hidden) {
       world.hideT = (world.hideT ?? 0) + dt;
+      // The prompt in the middle of the screen is the one place he is looking while he hides.
+      world.hideMatchLeft = world.hideT >= FIRE.bush.warn ? Math.max(0, FIRE.bush.hold - world.hideT) : 0;
       if (!world.hideWarned && world.hideT >= FIRE.bush.warn) {
         world.hideWarned = true;
         hud.callout('HE HAS A MATCH', 'red');
         silasMutter('fire');
         audio.alert(1);
+      }
+      if (world.hideT >= FIRE.bush.warn) {
+        // A callout goes past in a second; the status line counts the match down, so leaving is a
+        // decision he can see rather than a surprise.
+        const left = Math.max(1, Math.ceil(FIRE.bush.hold - world.hideT));
+        hud.status(`He has a match \u00b7 ${left}`);
       }
       if (world.hideT >= FIRE.bush.hold) igniteBush();
     }
