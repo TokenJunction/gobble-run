@@ -1361,7 +1361,7 @@ function resolveDeflection(knife) {
   world.score += Math.round(result.points * (1 + mods.scoreScale) * (combat.overdrive ? 2 : 1));
   world.parriedFlash = 1;
   world.lastDodge = world.time;
-  if (result.dashReset) world.dashCd = 0;
+  if (result.dashReset || mods.dashRefund) world.dashCd = 0;
 
   feel.punch(result.outcome === 'perfect' ? 0.038 : 0.02, result.outcome === 'perfect' ? 0.3 : 0.16);
   if (world.turning) feel.setSlowmo(0.35, 0.9);
@@ -1557,7 +1557,7 @@ function startBoss(index) {
   world.distance = Math.max(world.distance, -clearZ);
   hud.bossMode(true);
   if (physics) physics.knives.slice().forEach((knife) => physics.removeKnife(knife));
-  bossRig.configure(index);
+  bossRig.configure(BOSSES[index].look ?? index);
   bossRig.root.position.set(0, 0, world.fz - def.gap);
   bossRig.root.rotation.y = 0;
   bossRig.root.visible = true;
@@ -1795,7 +1795,7 @@ function bossUpdate(dt) {
       world.score += Math.round(result.points * (1 + mods.scoreScale) * stance.stance.damage);
       stance.openPulse();
       world.parriedFlash = 1;
-      if (result.dashReset) world.dashCd = 0;
+      if (result.dashReset || mods.dashRefund) world.dashCd = 0;
       feel.punch(result.outcome === 'perfect' ? 0.04 : 0.024, result.outcome === 'perfect' ? 0.32 : 0.18);
       audio.parry(combat.combo);
       buzz(result.outcome === 'perfect' ? 18 : 10);
@@ -1928,11 +1928,19 @@ function applyReward() {
   } else if (world.bossIndex === 1) {
     mods.staggerBonus += 1.2;
     mods.parryWindow = 1.3;
-  } else {
+  } else if (world.bossIndex === 2) {
     mods.gobbleDamage = 2;
+    mods.parryWindow = 1.35;
     mods.staggerBonus += 1.2;
     armourPlate.material.color.setHex(0xf2c14e);
     armourPlate.material.metalness = 0.85;
+  } else {
+    mods.gobbleDamage = 2;
+    mods.staggerBonus += 1.2;
+    mods.parryWindow = 1.4;
+    mods.dashRefund = true;
+    armourPlate.material.color.setHex(0xe8d9a0);
+    armourPlate.material.metalness = 0.95;
   }
   duel.end();
   bossRig.root.visible = false;
@@ -2151,33 +2159,43 @@ function playUpdate(dt) {
   if (world.screen === 'play') {
     if (world.fz > -CORN.fieldStart) {
       world.barnT = (world.barnT ?? 0) + dt;
-      const frac = world.barnT / FIRE.barn.grace;
-      if (!world.barnWarned && frac >= FIRE.barn.warn) {
+      // The match is struck a few seconds in, not on the frame the run starts.
+      const lit = world.barnT >= FIRE.barn.ignite;
+      const burnT = Math.max(0, world.barnT - FIRE.barn.ignite);
+      const frac = burnT / FIRE.barn.grace;
+      if (!lit) {
+        if (world.barnT > FIRE.barn.ignite - 1.1 && !world.barnSpark) {
+          world.barnSpark = true;
+          hud.status('Something is burning in the kitchen.');
+          audio.alert(0);
+        }
+      } else if (!world.barnWarned && frac >= FIRE.barn.warn) {
         world.barnWarned = true;
         hud.callout('THE BARN IS GOING UP', 'red');
         silasMutter('fire');
         audio.alert(1);
       }
       // Wall fires behind him every second and a half: the building is burning in his mirrors too.
-      world.barnTrailT = (world.barnTrailT ?? 0) - dt;
-      if (world.barnTrailT <= 0 && fire) {
+      if (lit) world.barnTrailT = (world.barnTrailT ?? 0) - dt;
+      if (lit && world.barnTrailT <= 0 && fire) {
         world.barnTrailT = FIRE.barn.trail;
         const side = -(world.barnTrailSide ?? 1);
         world.barnTrailSide = side;
-        fire.ignite(side * 9.2, 0.25, Math.min(-2, world.fz + 7.5), {
-          strength: 0.5,
+        const ahead = world.fz - (4.5 + Math.random() * 4.5);
+        fire.ignite(side * (7.4 + Math.random() * 2.2), 0.3, ahead, {
+          strength: 0.9,
           life: FIRE.barn.life,
-          radius: 0.55,
+          radius: 0.7,
         });
       }
-      if (frac > 0.35) {
-        const left = Math.max(0, Math.ceil(FIRE.barn.grace - world.barnT));
+      if (lit && frac > 0.35) {
+        const left = Math.max(0, Math.ceil(FIRE.barn.grace - burnT));
         if (left !== world.barnTick) {
           world.barnTick = left;
           hud.status(`The barn is burning · ${left}`);
         }
       }
-      if (world.barnT >= FIRE.barn.grace) {
+      if (burnT >= FIRE.barn.grace) {
         burnUp();
         return;
       }
@@ -3350,6 +3368,58 @@ function stageShot(name) {
       world.fz = -world.distance;
       world.gap = 6.5;
       simulate(0.6);
+    } else if (name === 'barnfire') {
+      // The kitchen catching, a few seconds in: he is still in the aisle and the walls ahead are going.
+      world.distance = 8;
+      world.fz = -8;
+      world.score = 30;
+      world.gap = 34;
+      world.barnT = 0;
+      world.barnTrailT = 0;
+      for (let i = 0; i < 610 && world.screen === 'play'; i += 1) {
+        world.speed = 0;
+        playUpdate(1 / 60);
+        world.fz = -8;
+        world.distance = 8;
+        world.x = 0;
+      }
+      hud.clearCallouts();
+      hud.status('The barn is burning \u00b7 8');
+    } else if (name === 'bushfire') {
+      // A hedge going up under him: he stayed in it too long and Silas brought a match.
+      const spot = roamField.spots.find((entry) => entry.z < -110) ?? roamField.spots[0];
+      const cover = spot ? roamField.bushAt(spot.x, spot.z) : null;
+      if (cover) {
+        world.fx = cover.x;
+        world.fz = cover.z;
+        world.distance = Math.max(0, -cover.z);
+        world.x = 0;
+        world.bush = cover;
+        world.hidden = true;
+        world.hideT = FIRE.bush.hold - 0.05;
+        world.hideWarned = true;
+        kip.setVisible(false);
+        // Forty frames hidden: the match is struck and the hedge goes up.
+        for (let i = 0; i < 40 && world.screen === 'play'; i += 1) {
+          world.speed = 0;
+          playUpdate(1 / 60);
+          if (world.hidden) {
+            world.fx = cover.x;
+            world.fz = cover.z;
+          }
+        }
+        // Then he steps clear, so the shot is the burning hedge and not smoke in his face.
+        for (let i = 0; i < 95 && world.screen === 'play'; i += 1) {
+          world.speed = 0;
+          playUpdate(1 / 60);
+          world.fx = cover.x - 0.7;
+          world.fz = cover.z + 5.4;
+          world.x = 0;
+          world.distance = Math.max(0, -world.fz);
+        }
+        hud.clearCallouts();
+        hud.status('He set the bush on fire. Of course he did.');
+      }
     } else if (name === 'draft') {
       world.distance = 396;
       simulate(6, true, true);
@@ -3402,6 +3472,15 @@ function stageShot(name) {
   }
 
   ink.render(scene, camera);
+  window.__shotState = {
+    name,
+    distance: Math.round(world.distance),
+    fz: Math.round(world.fz),
+    barnT: Number((world.barnT ?? 0).toFixed(1)),
+    hidden: world.hidden,
+    screen: world.screen,
+    flames: fire ? fire.count?.() ?? fire.flames?.length ?? -1 : -1,
+  };
   window.__shotReady = true;
   running = false;
 }

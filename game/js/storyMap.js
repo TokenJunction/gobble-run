@@ -4,7 +4,7 @@ export const RUN = {
   lanes: [-2.4, 0, 2.4],
   // He stands still until the player asks: no run-up on the first frame of a run.
   startSpeed: 0,
-  maxSpeed: 30,
+  maxSpeed: 24,
   escapeMetres: 1200,
   lives: 3,
   laneEase: 13,
@@ -24,14 +24,16 @@ export const TURKEY = {
 // Free control: the player drives the throttle and the turn. Nothing pushes Kip forward, and
 // releasing the throttle coasts him to a stop inside DRIVE.release seconds.
 export const DRIVE = {
-  start: 13,
-  max: 30,
-  reverse: 12,
-  accel: 12,
+  // Slower than the cook's sprint on purpose: full throttle is fast, but it is not a free pass, and
+  // the last three hundred metres should feel like a decision every second.
+  start: 11,
+  max: 24,
+  reverse: 10,
+  accel: 10.5,
   brake: 18,
   release: 0.35,
-  turn: 3.0,
-  floor: 6,
+  turn: 3.2,
+  floor: 5,
   halfWidth: 11,
 };
 
@@ -123,10 +125,10 @@ export const SCORE = {
   bossKill: 2500,
 };
 
-// Three gates stand across the field, and each one has a cook behind it. A duel is a stagger loop:
-// read the telegraph, answer it (parry a cleave, move out of a charge), and every third answer opens
-// the boss up for a gobble. The gates are where the run changes gear, so they sit at act boundaries:
-// the end of the barn's act, the middle of the corn, and the last stretch before the portal.
+// Four gates stand across the field, one every two hundred and fifty metres, and each one has a cook
+// behind it. A duel is a stagger loop: read the telegraph, answer it (parry a cleave, move out of a
+// charge), and every third answer opens the boss up for a gobble. The gates are where the run changes
+// gear, so the later two are the shortest reads and the least breathing room in the game.
 export const BOSSES = [
   {
     id: 'block',
@@ -155,10 +157,10 @@ export const BOSSES = [
   },
   {
     id: 'baster',
-    gate: 600,
+    gate: 500,
     name: 'THE BASTER',
     sub: 'Gate 2 · the man with the ladle',
-    hp: 4,
+    hp: 3,
     warn: 1.0,
     gap: 8.4,
     staggerNeed: 3,
@@ -178,17 +180,18 @@ export const BOSSES = [
   },
   {
     id: 'silas',
-    gate: 1000,
+    gate: 750,
     name: 'SILAS CRUMB, GRAND REDUCTION',
     sub: 'Gate 3 · the chef himself',
-    // The last gate is meant to cost something: a shorter read than anything before it, four answers
-    // to open him, six-note calls in the last phase and almost no pause between attempts.
-    hp: 5,
-    warn: 0.78,
-    gap: 9.4,
-    staggerNeed: 4,
-    staggerTime: 3.0,
-    cooldown: 0.85,
+    // The hat comes off here: a shorter read than anything before it, and he stops waiting between
+    // attempts. The player has three hundred metres of corn left to be glad about that.
+    look: 2,
+    hp: 4,
+    warn: 0.9,
+    gap: 9.0,
+    staggerNeed: 3,
+    staggerTime: 3.2,
+    cooldown: 1.0,
     attacks: ['cleave', 'charge', 'charge', 'cleave'],
     line: '“I have been waiting all night for this.”',
     card: {
@@ -200,6 +203,32 @@ export const BOSSES = [
     defeat: 'The last attempt lands. The oven light comes on, and somewhere a hat is placed back on a head, very gently.',
     armor: { name: 'The Golden Baster', note: 'two more lives, and Overdrive starts full in a duel' },
     skill: { id: 'allOut', name: 'All-Out Carve', note: 'a stagger lasts longer and every gobble lands twice' },
+  },
+  {
+    id: 'reduction',
+    gate: 1000,
+    name: 'SILAS CRUMB, SECOND HELPING',
+    sub: 'Gate 4 · the last two hundred metres',
+    // The wall before the portal. Everything he had, twice, with the shortest read in the game and
+    // almost no pause: this is the fight the run has been paid for.
+    look: 2,
+    hp: 6,
+    warn: 0.72,
+    gap: 9.8,
+    staggerNeed: 4,
+    staggerTime: 2.7,
+    cooldown: 0.72,
+    attacks: ['cleave', 'charge', 'charge', 'cleave', 'charge'],
+    line: '“Two hundred metres. That is a starter, that is.”',
+    card: {
+      kicker: 'STAGE 4 · THE LAST TWO HUNDRED',
+      title: 'SILAS CRUMB, SECOND HELPING',
+      line: 'He has been saving this one. The hat is already off, the apron is already ruined, and he has decided the field itself is going to watch him do it.',
+    },
+    outro: 'He is down on the gate line with the cleaver still in his hand, explaining to nobody that the bird was basted first.',
+    defeat: 'The second helping lands. The oven door closes, and the last thing Kip sees is a hat being put on very carefully.',
+    armor: { name: 'The Oven Door', note: 'one more life, and every parry refunds a dash' },
+    skill: { id: 'lastCarve', name: 'Last Carve', note: 'a perfect parry opens him for two gobbles' },
   },
 ];
 
@@ -302,7 +331,8 @@ export const COMBO = {
 // he hides in, because the man outside has a lantern and no patience.
 export const FIRE = {
   barn: {
-    grace: 16, // seconds in the barn before it is unsurvivable
+    ignite: 4.2, // seconds of quiet before the first flame: the run starts, then the kitchen goes
+    grace: 13, // seconds of burning before it is unsurvivable
     warn: 0.55, // fraction of the grace when he is first told to move
     trail: 1.5, // seconds between the wall fires that chase him out
     life: 8, // how long each wall fire burns
