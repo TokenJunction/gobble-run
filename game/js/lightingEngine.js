@@ -6,10 +6,11 @@ import * as THREE from '../vendor/three.module.min.js';
 import { MODES } from './palette.js';
 
 export function createLighting(scene) {
-  const hemi = new THREE.HemisphereLight(0xffd6a8, 0x2a1a12, 1.7);
+  // Less fill, more key: the hemisphere used to lift every shadow until the frame read as fog.
+  const hemi = new THREE.HemisphereLight(0xffd6a8, 0x241609, 0.85);
   scene.add(hemi);
 
-  const sun = new THREE.DirectionalLight(0xffd7a1, 3.6);
+  const sun = new THREE.DirectionalLight(0xffd7a1, 4.6);
   sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024);
   sun.shadow.camera.near = 1;
@@ -24,12 +25,12 @@ export function createLighting(scene) {
   scene.add(sun.target);
 
   const ovens = [0, 1].map(() => {
-    const light = new THREE.PointLight(0xff8a2a, 26, 22, 2);
+    const light = new THREE.PointLight(0xff8a2a, 15, 17, 2);
     scene.add(light);
     return light;
   });
 
-  const portalLight = new THREE.PointLight(0xffc46b, 0, 30, 2);
+  const portalLight = new THREE.PointLight(0xffc46b, 0, 22, 2);
   scene.add(portalLight);
 
   let currentMode = 'hearth';
@@ -48,18 +49,18 @@ export function createLighting(scene) {
     portalLight.color.setHex(palette.portal);
 
     if (mode === 'cyber') {
-      sun.intensity = 2.6;
-      hemi.intensity = 1.1;
+      sun.intensity = 3.4;
+      hemi.intensity = 0.8;
       ovens.forEach((light) => {
-        light.intensity = 20;
-        light.distance = 18;
+        light.intensity = 12;
+        light.distance = 15;
       });
     } else {
-      sun.intensity = 3.6;
-      hemi.intensity = 1.7;
+      sun.intensity = 4.6;
+      hemi.intensity = 0.85;
       ovens.forEach((light) => {
-        light.intensity = 26;
-        light.distance = 22;
+        light.intensity = 15;
+        light.distance = 17;
       });
     }
 

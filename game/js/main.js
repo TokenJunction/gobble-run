@@ -78,7 +78,7 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPrefere
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.28;
+renderer.toneMappingExposure = 0.96;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 // The frame is drawn onto paper: every render goes through the ink pass.
 const ink = createInkPass(renderer);
@@ -709,10 +709,12 @@ function storeScheme(scheme) {
 }
 
 function hintForScheme(scheme) {
-  if (scheme === 'touch') return 'Left stick drives and steers · buttons parry, hide, dash, slide, jump';
-  if (scheme === 'ps5') return '✕ flutter · □ parry · △ gobble · ○ panic burn · L2 quiet · R2 slide';
-  if (scheme === 'xbox') return 'A flutter · X parry · Y gobble · B panic burn · LT quiet · RT slide';
-  return 'W/S throttle · A/D turn · Space flutter · C slide · Shift dash · Ctrl quiet · E bushes';
+  // Every scheme gets the one line that explains why the barn is on fire, then its own keys.
+  const fire = 'The pot of oil went over and the barn is burning behind you. ';
+  if (scheme === 'touch') return fire + 'Left stick drives and steers · buttons parry, hide, dash, slide, jump';
+  if (scheme === 'ps5') return fire + '✕ flutter · □ parry · △ gobble · ○ panic burn · L2 quiet · R2 slide';
+  if (scheme === 'xbox') return fire + 'A flutter · X parry · Y gobble · B panic burn · LT quiet · RT slide';
+  return fire + 'W/S throttle · A/D turn · Space flutter · C slide · Shift dash · Ctrl quiet · E bushes';
 }
 
 function paintSetup() {

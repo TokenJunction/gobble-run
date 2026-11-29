@@ -95,8 +95,8 @@ const fragmentShader = /* glsl */ `
     // Pigment: saturation pushed so a wash still has body, with a shoulder so the sky cannot blow
     // out to bare paper. This is the difference between a painting and a bleached photograph.
     float lw = luminance(wet);
-    vec3 pig = mix(vec3(lw), wet, 1.12);
-    pig = pig / (pig + 0.3) * 1.24;
+    vec3 pig = mix(vec3(lw), wet, 1.25);
+    pig = pig / (pig + 0.3) * 1.14;
 
     // ---- the sheet -----------------------------------------------------------------------------
     vec3 paper = uPaper * (0.955 + paperGrain(vUv) * 0.07);
@@ -104,7 +104,7 @@ const fragmentShader = /* glsl */ `
     paper *= mix(0.9, 1.0, vignette);
 
     // Paint laid over the sheet, nearly opaque: colour first, paper as the tooth showing through.
-    vec3 wash = mix(paper, pig, 0.96);
+    vec3 wash = mix(paper, pig, 0.985);
 
     // ---- cut paper -----------------------------------------------------------------------------
     float edgeThin = edgeAt(uv, 1.0);
@@ -125,10 +125,10 @@ const fragmentShader = /* glsl */ `
     // pass lifted everything toward the sheet, which is why the frame sat flat and pale.
     float shade = 1.0 - lw;
     float deep = smoothstep(0.34, 0.95, shade);
-    wash = mix(wash, wash * vec3(0.74, 0.77, 0.86), deep * 0.5);
+    wash = mix(wash, wash * vec3(0.55, 0.6, 0.74), deep * 0.72);
 
     // A short contrast curve: more black, more colour, still inside the page.
-    wash = clamp((wash - 0.5) * 1.06 + 0.5, 0.0, 1.0);
+    wash = clamp((wash - 0.5) * 1.2 + 0.5, 0.0, 1.0);
 
     // ---- split tone ----------------------------------------------------------------------------
     // Paper Mario's colour is not one light: the lit side of a shape drifts warm and the shadow side
@@ -137,7 +137,7 @@ const fragmentShader = /* glsl */ `
     float grade = clamp(uGrade, 0.0, 1.0);
     float tone = smoothstep(0.15, 0.85, luminance(wash));
     wash = mix(wash * uCool, wash * uWarm, tone);
-    wash = mix(clamp((wash - 0.5) * 1.06 + 0.5, 0.0, 1.0), wash, grade);
+    wash = mix(clamp((wash - 0.5) * 1.2 + 0.5, 0.0, 1.0), wash, grade);
 
     // Hatching only in the deep shadow, and coarser: fine even strokes over the whole frame were the
     // part that made the picture busy to look at.
@@ -184,7 +184,7 @@ export function createInkPass(renderer, { on = true } = {}) {
     uTexel: { value: new THREE.Vector2(1 / 1280, 1 / 720) },
     uTime: { value: 0 },
     uInk: { value: 0.8 },
-    uWash: { value: 0.94 },
+    uWash: { value: 0.98 },
     uInkColor: { value: INK.clone() },
     uPaper: { value: PAPER.clone() },
     uWarm: { value: new THREE.Color(1.03, 1.0, 0.94) },
