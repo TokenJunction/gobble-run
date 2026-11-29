@@ -61,8 +61,11 @@ function cloud(scene, capacity, size, tile, opacity) {
 
 export function createFireFX(scene) {
   const tile = softSprite();
-  const flames = cloud(scene, FLAMES, 0.45, tile, 0.92);
-  const embers = cloud(scene, EMBERS, 0.2, tile, 0.85);
+  // Fire is light, and the paper pass inks light: the hatching turns a flame into a grey smudge. So the
+  // two clouds live in their own scene and are drawn once more, additively, over the finished frame.
+  const glow = new THREE.Scene();
+  const flames = cloud(glow, FLAMES, 0.5, tile, 0.85);
+  const embers = cloud(glow, EMBERS, 0.2, tile, 0.85);
 
   const light = new THREE.PointLight(0xff8f3c, 0, 34, 2);
   light.position.set(0, 2.2, -6);
@@ -176,5 +179,19 @@ export function createFireFX(scene) {
     }
   }
 
-  return { ignite, update, clear, get burning() { return emitters.length > 0; } };
+  /**
+   * Fire is light, and the paper pass inks light: hatching turns a flame into a grey smudge. So the
+   * clouds are drawn once more, additively, straight onto the finished frame, where the ink pass cannot
+   * reach them. Only while something is actually burning.
+   */
+  function overlay(webgl, camera) {
+    if (!emitters.length) return;
+    const autoClear = webgl.autoClear;
+    webgl.setRenderTarget(null);
+    webgl.autoClear = false;
+    webgl.render(glow, camera);
+    webgl.autoClear = autoClear;
+  }
+
+  return { ignite, update, clear, overlay, get burning() { return emitters.length > 0; } };
 }

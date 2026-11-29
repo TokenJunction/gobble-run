@@ -2182,10 +2182,10 @@ function playUpdate(dt) {
         const side = -(world.barnTrailSide ?? 1);
         world.barnTrailSide = side;
         const ahead = world.fz - (4.5 + Math.random() * 4.5);
-        fire.ignite(side * (7.4 + Math.random() * 2.2), 0.3, ahead, {
-          strength: 0.9,
+        fire.ignite(side * (7.2 + Math.random() * 2.4), 0.5, ahead, {
+          strength: 1.5,
           life: FIRE.barn.life,
-          radius: 0.7,
+          radius: 1.1,
         });
       }
       if (lit && frac > 0.35) {
@@ -2862,6 +2862,7 @@ function frame(now) {
   // The sky is a dome around the camera, not around the origin: it has to move with the run.
   sky.mesh.position.copy(camera.position);
   ink.render(scene, camera);
+  fire?.overlay(renderer, camera);
   requestAnimationFrame(frame);
 }
 
@@ -3472,15 +3473,7 @@ function stageShot(name) {
   }
 
   ink.render(scene, camera);
-  window.__shotState = {
-    name,
-    distance: Math.round(world.distance),
-    fz: Math.round(world.fz),
-    barnT: Number((world.barnT ?? 0).toFixed(1)),
-    hidden: world.hidden,
-    screen: world.screen,
-    flames: fire ? fire.count?.() ?? fire.flames?.length ?? -1 : -1,
-  };
+  fire?.overlay(renderer, camera);
   window.__shotReady = true;
   running = false;
 }
